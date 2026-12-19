@@ -1,0 +1,53 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: #374151 #0a0b0e;
+  }
+  body {
+    @apply bg-bg text-text antialiased selection:bg-accent selection:text-bg;
+    min-height: 100vh;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  ::selection {
+    @apply bg-accent text-bg;
+  }
+}
+
+@layer components {
+  .surface {
+    @apply bg-surface border border-border rounded-xl;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors;
+  }
+  .input {
+    @apply w-full bg-bg border border-border rounded-lg px-3 py-2.5 text-text placeholder-muted transition-colors focus:outline-none focus:ring-1 focus:ring-accent;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-bg hover:bg-accentHover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-bg focus:ring-accent;
+  }
+  .btn-ghost {
+    @apply btn bg-transparent text-muted border border-transparent hover:bg-[#1c212c] hover:text-text focus:outline-none;
+  }
+  .btn-danger {
+    @apply btn bg-red-900/20 text-red-400 border border-red-900/30 hover:bg-red-900/40 hover:text-red-300 focus:outline-none;
+  }
+  .telemetry {
+    @apply bg-surface/50 border border-border rounded-lg p-3 text-xs font-mono text-muted;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
