@@ -6,11 +6,18 @@ import {
   fetchJob,
   renderScene,
   videoUrl,
-} from "@/api/catalyst";
+} from "@/api/vektor";
 
 const POLL_INTERVAL = 400;
 const HISTORY_KEY = "catalyst_history";
 const MAX_HISTORY = 25;
+
+function getRequestErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof TypeError && /fetch/i.test(error.message)) {
+    return "Could not connect to the backend. Check that it is running, then try again.";
+  }
+  return error instanceof Error ? error.message : fallback;
+}
 
 export interface UseSimulationJobReturn {
   job: Job | null;
@@ -141,7 +148,7 @@ export function useSimulationJob(): UseSimulationJobReturn {
           if ((err as Error).name === "AbortError") return;
           clearPoll();
           setStatus("failed");
-          setError(err instanceof Error ? err.message : "Failed to poll job");
+          setError(getRequestErrorMessage(err, "Failed to poll job"));
         }
       }, POLL_INTERVAL);
     },
@@ -169,7 +176,7 @@ export function useSimulationJob(): UseSimulationJobReturn {
           return;
         }
         setStatus("failed");
-        setError(err instanceof Error ? err.message : "Submit failed");
+        setError(getRequestErrorMessage(err, "Submit failed"));
       }
     },
     [cancel, startPolling],
@@ -195,7 +202,7 @@ export function useSimulationJob(): UseSimulationJobReturn {
           return;
         }
         setStatus("failed");
-        setError(err instanceof Error ? err.message : "Render failed");
+        setError(getRequestErrorMessage(err, "Render failed"));
       }
     },
     [cancel, startPolling],

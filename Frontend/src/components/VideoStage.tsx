@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Play, RefreshCw } from "lucide-react";
+import {
+  Download,
+  Maximize,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type { Job } from "@/types/api";
 
 interface VideoStageProps {
@@ -16,131 +25,278 @@ export default function VideoStage({
   onDownload,
 }: VideoStageProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const prevUrlRef = useRef<string | null>(null);
+  const [zoom, setZoom] = useState(100);
+  const [videoError, setVideoError] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [fullscreenError, setFullscreenError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const previousUrlRef = useRef<string | null>(null);
+  const reportPlaybackFailure = useCallback((error: unknown) => {
+    setIsPlaying(false);
+    setPlaybackError(
+      error instanceof Error
+        ? `Playback could not start: ${error.message}`
+        : "Playback could not start. Press Play to try again.",
+    );
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !fullVideoUrl) return;
-    if (prevUrlRef.current !== fullVideoUrl) {
-      prevUrlRef.current = fullVideoUrl;
+    if (previousUrlRef.current !== fullVideoUrl) {
+      previousUrlRef.current = fullVideoUrl;
+      setVideoError(false);
+      setPlaybackError(null);
+      setZoom(100);
       video.load();
-      video.play().catch(() => {
-        // Autoplay may be blocked; user can press play.
-        setIsPlaying(false);
-      });
-      setIsPlaying(true);
+      video.play().catch(reportPlaybackFailure);
     }
     video.playbackRate = speed;
-  }, [fullVideoUrl, speed]);
+  }, [fullVideoUrl, speed, reportPlaybackFailure]);
 
-  const handleDownload = useCallback(() => {
-    if (!fullVideoUrl) return;
-    onDownload();
-  }, [fullVideoUrl, onDownload]);
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === viewportRef.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
 
-  const engineLabel = job?.engine === "3d_contyer" ? "3D Physics" : "2D Explainer";
+  const retryVideo = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    setVideoError(false);
+    setPlaybackError(null);
+    video.load();
+    video.play().catch(reportPlaybackFailure);
+  }, [reportPlaybackFailure]);
+
+  const togglePlayback = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      setPlaybackError(null);
+      try {
+        await video.play();
+      } catch (error: unknown) {
+        reportPlaybackFailure(error);
+      }
+    } else {
+      video.pause();
+    }
+  }, [reportPlaybackFailure]);
+
+  const resetPlayback = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = 0;
+    setPlaybackError(null);
+    try {
+      await video.play();
+    } catch (error: unknown) {
+      reportPlaybackFailure(error);
+    }
+  }, [reportPlaybackFailure]);
+
+  const toggleFullscreen = useCallback(async () => {
+    setFullscreenError(null);
+    try {
+      if (document.fullscreenElement === viewportRef.current) {
+        await document.exitFullscreen();
+      } else {
+        await viewportRef.current?.requestFullscreen();
+      }
+    } catch (error) {
+      setFullscreenError(
+        error instanceof Error ? error.message : "Fullscreen is not available in this browser.",
+      );
+    }
+  }, []);
 
   return (
-    <section className="flex-1 flex flex-col min-w-0">
-      <div className="flex-1 bg-[#0a0b0e] border border-border rounded-xl relative overflow-hidden flex items-center justify-center group">
-        {isUpdating && job && fullVideoUrl && prevUrlRef.current && (
-          <div className="absolute inset-0 bg-bg/60 backdrop-blur-sm flex flex-col items-center justify-center z-10">
-            <RefreshCw size={20} strokeWidth={1.5} className="animate-spin text-accent mb-2" />
-            <span className="text-xs text-muted">Updating simulation…</span>
+    <section className="simulation-stage flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Simulation canvas">
+      <div className="simulation-view" ref={viewportRef}>
+        <div className="canvas-toolbar" role="toolbar" aria-label="Simulation canvas controls">
+          <div className="zoom-controls" aria-label="Zoom controls">
+            <button
+              type="button"
+              onClick={() => setZoom((value) => Math.max(50, value - 10))}
+              disabled={!fullVideoUrl || zoom <= 50}
+              className="canvas-control"
+              aria-label="Zoom out"
+              title="Zoom out"
+            >
+              <ZoomOut size={16} />
+            </button>
+            <span className="zoom-value mono" aria-live="polite">{zoom}%</span>
+            <button
+              type="button"
+              onClick={() => setZoom((value) => Math.min(200, value + 10))}
+              disabled={!fullVideoUrl || zoom >= 200}
+              className="canvas-control"
+              aria-label="Zoom in"
+              title="Zoom in"
+            >
+              <ZoomIn size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(100)}
+              disabled={!fullVideoUrl || zoom === 100}
+              className="canvas-text-control"
+            >
+              Reset zoom
+            </button>
           </div>
-        )}
-        <video
-          ref={videoRef}
-          key={fullVideoUrl || "empty"}
-          src={fullVideoUrl || ""}
-          autoPlay
-          loop
-          muted
-          playsInline
-          controls
-          className="w-full h-full object-contain bg-[#0a0b0e] text-muted"
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onError={() => {}}
-        />
-        {!fullVideoUrl && (
-          <div className="flex flex-col items-center justify-center text-center p-8">
-            <div className="w-12 h-12 rounded bg-[#1c212c] border border-border flex items-center justify-center mb-3">
-              <Play size={20} strokeWidth={2} color="#f3f4f6" />
-            </div>
-            <p className="text-sm text-text">No simulation yet</p>
-            <p className="text-[11px] text-muted mt-1">
-              Submit a problem or adjust the What-If controls to render.
-            </p>
-          </div>
-        )}
-        {isUpdating && !job && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-            <RefreshCw size={20} strokeWidth={1.5} className="animate-spin text-accent mb-2" />
-            <span className="text-xs text-muted">Rendering…</span>
-          </div>
-        )}
-        {!isPlaying && fullVideoUrl && (
-          <button
-            type="button"
-            onClick={() => videoRef.current?.play()}
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-accent/90 text-bg flex items-center justify-center hover:bg-accent transition-colors"
-            aria-label="Play"
-          >
-            <Play size={14} strokeWidth={2.5} />
-          </button>
-        )}
-      </div>
 
-      {job && fullVideoUrl && (
-        <div className="mt-3 telemetry">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="pill bg-[#1c212c] border border-[#374151] text-[#9ca3af]">{engineLabel}</span>
-            <span className="pill bg-[#1c212c] border border-[#374151] text-[#9ca3af]">
-              {job.scene ?? "—"}
-            </span>
-            {job.render_time_sec != null && (
-              <span className="pill bg-[#1c212c] border border-[#374151] text-[#9ca3af]">
-                {job.render_time_sec.toFixed(2)}s
-              </span>
-            )}
-            {job.cached && (
+          <div className="playback-controls">
+            {fullVideoUrl && (
               <>
-                <span className="mx-1">•</span>
-                <span className="pill bg-[#166534]/10 border-[#166534]/40 text-[#4ade80] text-[10px]">
-                  Cached
+                <button
+                  type="button"
+                  onClick={() => void resetPlayback()}
+                  className="canvas-control"
+                  aria-label="Restart simulation"
+                  title="Restart simulation"
+                >
+                  <RotateCcw size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void togglePlayback()}
+                  className="canvas-control playback-toggle"
+                  aria-label={isPlaying ? "Pause simulation" : "Play simulation"}
+                  title={isPlaying ? "Pause" : "Play"}
+                >
+                  {isPlaying ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
+                </button>
+                <span className={`playback-state ${isPlaying ? "is-playing" : ""}`}>
+                  {isPlaying ? "Playing" : "Paused"}
                 </span>
               </>
             )}
-          </div>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="text-muted">Speed</span>
-            <div className="flex gap-1">
-              {[0.5, 1, 1.5].map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setSpeed(s)}
-                  className={`size-6 rounded text-[10px] font-medium transition-colors ${
-                    speed === s
-                      ? "bg-accent text-bg"
-                      : "bg-[#1c212c] border border-[#374151] text-[#9ca3af] hover:text-text"
-                  }`}
-                >
-                  {s}×
-                </button>
-              ))}
-            </div>
             <button
               type="button"
-              onClick={handleDownload}
-              className="btn-ghost size-8 rounded hover:bg-[#1c212c] text-muted"
-              disabled={!fullVideoUrl}
+              onClick={() => void toggleFullscreen()}
+              className="canvas-control"
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            >
+              <Maximize size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="simulation-canvas">
+          {fullVideoUrl && (
+            <video
+              ref={videoRef}
+              key={fullVideoUrl}
+              src={fullVideoUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              controls
+              aria-label="Rendered simulation"
+              className="simulation-video"
+              style={{ transform: `scale(${zoom / 100})` }}
+              onPlay={() => {
+                setIsPlaying(true);
+                setPlaybackError(null);
+              }}
+              onPause={() => setIsPlaying(false)}
+              onError={() => {
+                setVideoError(true);
+                setPlaybackError(null);
+              }}
+            />
+          )}
+
+          {!fullVideoUrl && (
+            <div className="empty-canvas-state">
+              {isUpdating ? (
+                <>
+                  <RefreshCw size={18} className="mx-auto mb-4 animate-spin text-accent" aria-hidden="true" />
+                  <p className="text-sm font-semibold text-text">
+                    {job?.status === "routing" ? "Analyzing the problem" : "Rendering simulation"}
+                  </p>
+                  <p className="mt-1 text-sm leading-5 text-muted">
+                    The result will appear here when it is ready.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2>Ready to simulate</h2>
+                  <p>Describe a problem to begin.</p>
+                </>
+              )}
+            </div>
+          )}
+
+          {isUpdating && fullVideoUrl && (
+            <div className="updating-overlay">
+              <RefreshCw size={18} className="animate-spin text-accent" aria-hidden="true" />
+              <span>Updating simulation</span>
+            </div>
+          )}
+
+          {videoError && (
+            <div className="video-error-state" role="alert">
+              <p className="font-semibold text-text">Video could not be loaded</p>
+              <p className="mt-1 max-w-xs text-sm leading-5 text-muted">
+                Check the backend connection, then try the video again.
+              </p>
+              <button type="button" onClick={retryVideo} className="secondary-button mt-3 min-h-10">
+                <RefreshCw size={14} />
+                Retry video
+              </button>
+            </div>
+          )}
+
+          {fullscreenError && (
+            <p className="fullscreen-error" role="alert">{fullscreenError}</p>
+          )}
+          {playbackError && !videoError && (
+            <p className="playback-error" role="alert">{playbackError}</p>
+          )}
+        </div>
+      </div>
+
+      {fullVideoUrl && (
+        <div className="simulation-meta">
+          <div className="simulation-meta-values">
+            {job && (
+              <>
+                <span className="mono truncate">{job.scene ?? "Simulation"}</span>
+                {job.render_time_sec != null && (
+                  <span className="mono shrink-0">{job.render_time_sec.toFixed(2)} s</span>
+                )}
+                {job.cached && <span className="status-cached">Cached</span>}
+              </>
+            )}
+          </div>
+          <div className="simulation-meta-actions">
+            <label htmlFor="playback-speed">Speed</label>
+            <select
+              id="playback-speed"
+              value={speed}
+              onChange={(event) => setSpeed(Number(event.target.value))}
+              className="playback-speed-select"
+            >
+              {[0.5, 1, 1.5].map((rate) => (
+                <option key={rate} value={rate}>{rate}×</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={onDownload}
+              className="quiet-icon-button"
+              aria-label="Download simulation video"
               title="Download MP4"
             >
-              <Download size={16} strokeWidth={1.5} />
-              <span className="sr-only">Download MP4</span>
+              <Download size={15} />
             </button>
           </div>
         </div>

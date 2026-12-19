@@ -1,4 +1,4 @@
-# Catalyst Frontend
+# Vektor Frontend
 
 AI-powered 3D physics and 2D math/CS simulation frontend. Users type a physics/math question or upload a photo of a textbook problem; the backend routes it to a 3D physics engine (`3d_contyer`) or a 2D Manim explainer engine (`2d_math`), returning a silent MP4 visualization alongside step-by-step analytical solutions.
 

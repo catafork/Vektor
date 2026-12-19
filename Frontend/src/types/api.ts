@@ -1,5 +1,12 @@
 export type Engine = "3d_contyer" | "2d_math";
 export type JobStatus = "queued" | "routing" | "rendering_video" | "done" | "failed";
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 
 export interface HealthResponse {
   dotnet: boolean;
@@ -31,7 +38,7 @@ export interface Job {
   status: JobStatus;
   engine: Engine | null;
   scene: string | null;
-  params: Record<string, number | string | boolean | null> | null;
+  params: Record<string, JsonValue> | null;
   steps: string[];
   stage: JobStatus;
   video_url: string | null;

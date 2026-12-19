@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { Plus, X, Image as ImageIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ImagePlus, LoaderCircle, Play, X } from "lucide-react";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
 import { DEMO_PRESETS } from "@/types/api";
 
@@ -8,186 +8,330 @@ interface PromptComposerProps {
   status: UseSimulationJobReturn["status"];
   error: UseSimulationJobReturn["error"];
   clearError: UseSimulationJobReturn["clearError"];
+  onShowAllPresets: () => void;
 }
+
+const PRESET_LABELS: Record<string, string> = {
+  projectile_motion: "3D Projectile",
+  function_plot: "2D Function",
+  bst_insert: "2D BST Insert",
+  nn_forward: "2D NN FWD",
+};
+
+type Category = "all" | "physics" | "mathematics" | "algorithms" | "machine-learning";
+
+const CATEGORY_LABELS: Record<Category, string> = {
+  all: "All categories",
+  physics: "Physics",
+  mathematics: "Mathematics",
+  algorithms: "Algorithms",
+  "machine-learning": "Machine Learning",
+};
+
+const PRESET_CATEGORIES: Record<string, Exclude<Category, "all">> = {
+  projectile_motion: "physics",
+  function_plot: "mathematics",
+  bst_insert: "algorithms",
+  nn_forward: "machine-learning",
+};
 
 export default function PromptComposer({
   submit,
   status,
   error,
   clearError,
+  onShowAllPresets,
 }: PromptComposerProps) {
   const [prompt, setPrompt] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [category, setCategory] = useState<Category>("all");
+  const [selectedPreset, setSelectedPreset] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isBusy = status === "submitting" || status === "polling";
+  const hasContent = prompt.trim().length > 0 || !!image;
+  const visiblePresets = category === "all"
+    ? DEMO_PRESETS
+    : DEMO_PRESETS.filter((preset) => PRESET_CATEGORIES[preset.scene] === category);
+
+  const selectImage = useCallback((file: File) => {
+    if (!file.type.startsWith("image/")) return;
+    setPreviewUrl((previousUrl) => {
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+      return URL.createObjectURL(file);
+    });
+    setImage(file);
+  }, []);
+
+  const removeImage = useCallback(() => {
+    setPreviewUrl((previousUrl) => {
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+      return null;
+    });
+    setImage(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl],
+  );
 
   const handlePaste = useCallback(
-    (e: React.ClipboardEvent<HTMLFormElement>) => {
-      const items = Array.from(e.clipboardData.items);
-      const fileItem = items.find((item) => item.type.startsWith("image/"));
-      if (!fileItem) return;
-      e.preventDefault();
-      const file = fileItem.getAsFile();
-      if (!file) return;
-      setImage(file);
-      setPreviewUrl(URL.createObjectURL(file));
+    (event: React.ClipboardEvent<HTMLFormElement>) => {
+      const item = Array.from(event.clipboardData.items).find((candidate) =>
+        candidate.type.startsWith("image/"),
+      );
+      if (!item) return;
+      event.preventDefault();
+      const file = item.getAsFile();
+      if (file) selectImage(file);
     },
-    [],
+    [selectImage],
   );
 
   const handleDrop = useCallback(
-    (e: React.DragEvent<HTMLFormElement>) => {
-      e.preventDefault();
-      const file = e.dataTransfer.files[0];
-      if (!file || !file.type.startsWith("image/")) return;
-      setImage(file);
-      setPreviewUrl(URL.createObjectURL(file));
+    (event: React.DragEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const file = event.dataTransfer.files[0];
+      if (file) selectImage(file);
     },
-    [],
+    [selectImage],
   );
 
-  const handleFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0] ?? null;
-      if (!file) return;
-      if (!file.type.startsWith("image/")) return;
-      setImage(file);
-      setPreviewUrl(URL.createObjectURL(file));
-    },
-    [],
-  );
-
-  const removeImage = useCallback(() => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setImage(null);
-    setPreviewUrl(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }, [previewUrl]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prompt.trim() && !image) return;
-    await submit({ prompt: prompt.trim() || undefined, image });
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!hasContent || isBusy) return;
+    const categoryHint = category === "all" ? "" : `Category: ${CATEGORY_LABELS[category]}. `;
+    const problem = prompt.trim();
+    await submit({
+      prompt: problem ? `${categoryHint}${problem}` : categoryHint || undefined,
+      image,
+    });
   };
-
-  const isDisabled = status === "submitting" || status === "polling";
-  const hasContent = prompt.trim().length > 0 || !!image;
 
   return (
     <form
       onSubmit={handleSubmit}
       onDrop={handleDrop}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={(event) => event.preventDefault()}
       onPaste={handlePaste}
-      className="surface p-4 sm:p-5 space-y-3"
+      className="problem-editor"
+      aria-busy={isBusy}
     >
-      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
-        <div className="flex-1 relative">
-          <textarea
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Type a physics/math question or paste an image of a textbook problem…"
-            rows={3}
-            className="input w-full pl-9 pr-10 pb-6 resize-none disabled:opacity-60"
-            disabled={isDisabled}
-          />
-          {image && (
-            <button
-              type="button"
-              onClick={removeImage}
-              className="absolute right-3 top-3 btn-ghost size-7 rounded hover:bg-[#1c212c] text-[#f87171] hover:text-[#fb7185] disabled:opacity-0"
-              disabled={isDisabled}
-              aria-label="Remove image"
-            >
-              <X size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-end gap-2">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isDisabled}
-            className="btn-ghost size-9 rounded hover:bg-[#1c212c] text-muted disabled:opacity-40"
-            aria-label="Attach image"
-          >
-            <ImageIcon size={18} strokeWidth={1.5} />
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              hidden
-              onChange={handleFileChange}
-            />
-          </button>
-          <button
-            type="submit"
-            disabled={isDisabled || !hasContent}
-            className="btn-primary disabled:opacity-50 disabled:pointer-events-none"
-          >
-            {status === "submitting" || status === "polling" ? (
-              <>
-                <span className="flex items-center gap-1.5">
-                  <span className="inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  Analyzing…
-                </span>
-              </>
-            ) : (
-              <>
-                <Plus size={16} strokeWidth={2} /> Simulate
-              </>
-            )}
-          </button>
-        </div>
+      <div className="category-control">
+        <label htmlFor="simulation-category">Category</label>
+        <select
+          id="simulation-category"
+          value={category}
+          onChange={(event) => {
+            setCategory(event.target.value as Category);
+            setSelectedPreset(null);
+          }}
+        >
+          {(Object.keys(CATEGORY_LABELS) as Category[]).map((value) => (
+            <option key={value} value={value}>{CATEGORY_LABELS[value]}</option>
+          ))}
+        </select>
       </div>
 
+      <div className="editor-heading">
+        <h1 className="text-lg font-semibold tracking-tight text-text">New simulation</h1>
+      </div>
+
+      <div className="problem-input-group">
+        <label htmlFor="simulation-prompt" className="sr-only">
+          Physics or math problem
+        </label>
+        <textarea
+          id="simulation-prompt"
+          value={prompt}
+          onChange={(event) => {
+            setPrompt(event.target.value);
+            setSelectedPreset(null);
+          }}
+          placeholder="Describe a problem..."
+          rows={4}
+          className="problem-textarea"
+          disabled={isBusy}
+        />
+      </div>
+
+      <button
+        type="button"
+        className="upload-dropzone"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={isBusy}
+        aria-label={image ? `Replace image ${image.name}` : "Choose an image or drag and drop"}
+      >
+        <div className="upload-description">
+          <ImagePlus size={16} aria-hidden="true" />
+          <span className="min-w-0 truncate">
+            {image ? image.name : "Add image"}
+          </span>
+        </div>
+        {image && <span className="upload-action-label">Replace</span>}
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) selectImage(file);
+        }}
+      />
+
       {image && previewUrl && (
-        <div className="flex items-center gap-2 bg-[#0a0b0e]/30 border border-border rounded-lg p-2">
-          <img src={previewUrl} alt="attached" className="size-10 rounded object-cover border border-border" />
-          <div className="flex-1 text-xs text-muted truncate">
-            {image.name} ({Math.round(image.size / 1024)} KB)
-          </div>
+        <div className="attachment-preview">
+          <img
+            src={previewUrl}
+            alt={`Preview of ${image.name}`}
+            className="size-10 shrink-0 border border-border object-cover"
+          />
+          <span className="min-w-0 flex-1 truncate text-xs text-muted">
+            {Math.max(1, Math.round(image.size / 1024))} KB
+          </span>
+          <button
+            type="button"
+            onClick={removeImage}
+            disabled={isBusy}
+            className="btn-quiet size-8 shrink-0 p-0"
+            aria-label="Remove attached image"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] text-muted">
-          Drag &amp; drop or paste (Ctrl+V) a textbook screenshot.
-        </span>
-        <div className="flex flex-wrap gap-1.5">
-          {DEMO_PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => {
-                setPrompt(preset.prompt);
-                removeImage();
-              }}
-              disabled={isDisabled}
-              className="btn-ghost text-xs disabled:opacity-40 disabled:pointer-events-none hover:bg-[#1c212c]"
-              title={preset.label}
-            >
-              <span className="hidden sm:inline">{preset.label}</span>
-              <span className="sm:hidden text-[10px]">{preset.engine === "3d_contyer" ? "3D" : "2D"}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
       {error && (
-        <div className="flex items-start gap-2 px-2 py-2 rounded bg-red-900/20 border border-red-900/30 text-[11px] text-red-400">
-          <span className="flex-shrink-0 mt-0.5">⚠</span>
-          <span className="leading-snug">{error}</span>
+        <div
+          className="editor-error"
+          role="alert"
+        >
+          <p className="min-w-0 flex-1 break-words">{error}</p>
           <button
             type="button"
             onClick={clearError}
-            className="ml-auto text-red-400 hover:text-red-300 underline underline-offset-2"
+            className="shrink-0 rounded px-1 text-xs underline underline-offset-2 hover:no-underline"
           >
             Dismiss
           </button>
         </div>
       )}
+
+      <button
+        type="submit"
+        disabled={isBusy || !hasContent}
+        className="btn-primary create-simulation-button"
+      >
+        {isBusy ? (
+          <>
+            <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+            {status === "submitting" ? "Sending problem…" : "Rendering video…"}
+          </>
+        ) : (
+          <>
+            <Play size={15} fill="currentColor" aria-hidden="true" />
+            Create simulation
+          </>
+        )}
+      </button>
+
+      <section className="preset-section" id="preset-library" aria-labelledby="preset-heading">
+        <div className="preset-section-heading">
+          <h2 id="preset-heading">Presets</h2>
+          <button
+            type="button"
+            onClick={() => {
+              setCategory("all");
+              setSelectedPreset(null);
+              onShowAllPresets();
+            }}
+            className="see-all-button"
+          >
+            See all
+          </button>
+        </div>
+        <div className="preset-grid">
+          {visiblePresets.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => {
+                setPrompt(preset.prompt);
+                setSelectedPreset(preset.scene);
+                setCategory(PRESET_CATEGORIES[preset.scene]);
+                removeImage();
+              }}
+              disabled={isBusy}
+              className={`preset-card ${selectedPreset === preset.scene ? "is-selected" : ""}`}
+              title={preset.label}
+            >
+              <PresetIllustration scene={preset.scene} />
+              <span className="preset-card-title">{PRESET_LABELS[preset.scene] ?? preset.scene.replaceAll("_", " ")}</span>
+              <span className="preset-category">{CATEGORY_LABELS[PRESET_CATEGORIES[preset.scene]]}</span>
+            </button>
+          ))}
+        </div>
+      </section>
     </form>
+  );
+}
+
+function PresetIllustration({ scene }: { scene: string }) {
+  const sharedProps = {
+    viewBox: "0 0 64 36",
+    fill: "none",
+    className: "preset-illustration",
+    "aria-hidden": true as const,
+  };
+
+  if (scene === "projectile_motion") {
+    return (
+      <svg {...sharedProps}>
+        <path d="M7 29H58M9 29V5" className="diagram-axis" />
+        <path d="M11 26C18 8 34 5 54 22" className="diagram-line" />
+        <circle cx="11" cy="26" r="2" className="diagram-point" />
+      </svg>
+    );
+  }
+
+  if (scene === "function_plot") {
+    return (
+      <svg {...sharedProps}>
+        <path d="M7 18H58M32 4V32" className="diagram-axis" />
+        <path d="M8 18C13 5 19 5 24 18S35 31 40 18 51 5 57 18" className="diagram-line" />
+      </svg>
+    );
+  }
+
+  if (scene === "bst_insert") {
+    return (
+      <svg {...sharedProps}>
+        <path d="M32 9 18 22M32 9l14 13M18 22l-9 9M18 22l9 9" className="diagram-axis" />
+        <circle cx="32" cy="7" r="4" className="diagram-node" />
+        <circle cx="18" cy="22" r="4" className="diagram-node" />
+        <circle cx="46" cy="22" r="4" className="diagram-node" />
+        <circle cx="9" cy="31" r="3" className="diagram-point" />
+        <circle cx="27" cy="31" r="3" className="diagram-node" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg {...sharedProps}>
+      <path d="M17 8 45 8M17 18 45 18M17 28 45 28M19 8l26 10M19 18l26-10M19 18l26 10M19 28l26-10" className="diagram-axis" />
+      <circle cx="15" cy="8" r="3" className="diagram-node" />
+      <circle cx="15" cy="18" r="3" className="diagram-point" />
+      <circle cx="15" cy="28" r="3" className="diagram-node" />
+      <circle cx="48" cy="8" r="3" className="diagram-node" />
+      <circle cx="48" cy="18" r="3" className="diagram-point" />
+      <circle cx="48" cy="28" r="3" className="diagram-node" />
+    </svg>
   );
 }

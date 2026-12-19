@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RotateCw, Sun, Triangle, BarChart3, Code2 } from "lucide-react";
+import { BarChart3, Code2, LoaderCircle, Play, RotateCw, Sun, Triangle } from "lucide-react";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
 import type { Job } from "@/types/api";
 
 interface WhatIfControlsProps {
   job: Job | null;
+  status: UseSimulationJobReturn["status"];
   render: UseSimulationJobReturn["render"];
-  preservedSteps: string[];
   setPreservedSteps: (steps: string[]) => void;
 }
 
-const PRESETS: { label: string; value: number }[] = [
+const PRESETS = [
   { label: "Moon", value: 1.62 },
   { label: "Mars", value: 3.71 },
   { label: "Earth", value: 9.81 },
   { label: "Jupiter", value: 24.79 },
 ];
+
+const LIMITS: Record<"v0" | "angle_deg" | "height" | "gravity", [number, number]> = {
+  v0: [5, 100],
+  angle_deg: [5, 85],
+  height: [0, 80],
+  gravity: [1, 25],
+};
 
 function kinematics(params: {
   v0: number;
@@ -24,41 +31,35 @@ function kinematics(params: {
   gravity: number;
 }) {
   const { v0, angle_deg, height, gravity } = params;
-  const rad = (angle_deg * Math.PI) / 180;
-  const vx = v0 * Math.cos(rad);
-  const vy = v0 * Math.sin(rad);
-  const g = gravity;
-  const discriminant = vy * vy + 2 * g * height;
-  const flightTime = (vy + Math.sqrt(Math.max(0, discriminant))) / g;
-  const maxHeight = height + (vy * vy) / (2 * g);
-  const range = vx * flightTime;
-  return { vx, vy, flightTime, maxHeight, range };
+  const radians = (angle_deg * Math.PI) / 180;
+  const vx = v0 * Math.cos(radians);
+  const vy = v0 * Math.sin(radians);
+  const discriminant = vy * vy + 2 * gravity * height;
+  const flightTime = (vy + Math.sqrt(Math.max(0, discriminant))) / gravity;
+  const maxHeight = height + (vy * vy) / (2 * gravity);
+  return { vx, vy, flightTime, maxHeight, range: vx * flightTime };
 }
 
 export default function WhatIfControls({
   job,
+  status,
   render,
   setPreservedSteps,
 }: WhatIfControlsProps) {
-  const isProjectile = job?.engine === "3d_contyer" && job?.scene === "projectile_motion";
-  const paramsRef = useRef<{ v0: number; angle_deg: number; height: number; gravity: number }>({
-    v0: 28,
-    angle_deg: 45,
-    height: 0,
-    gravity: 9.81,
-  });
+  const isProjectile = job?.engine === "3d_contyer" && job.scene === "projectile_motion";
+  const isBusy = status === "submitting" || status === "polling";
+  const paramsRef = useRef({ v0: 28, angle_deg: 45, height: 12, gravity: 9.81 });
   const [gravity, setGravity] = useState(paramsRef.current.gravity);
   const [v0, setV0] = useState(paramsRef.current.v0);
   const [angle, setAngle] = useState(paramsRef.current.angle_deg);
   const [height, setHeight] = useState(paramsRef.current.height);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const initFromJob = useCallback(() => {
     if (!job?.params) return;
     const next = {
       v0: Number(job.params.v0 ?? 28),
       angle_deg: Number(job.params.angle_deg ?? 45),
-      height: Number(job.params.height ?? 0),
+      height: Number(job.params.height ?? 12),
       gravity: Number(job.params.gravity ?? 9.81),
     };
     paramsRef.current = next;
@@ -72,18 +73,15 @@ export default function WhatIfControls({
     initFromJob();
   }, [initFromJob]);
 
-  // Preserve analytical steps from the last /generate job when /render returns [].
   useEffect(() => {
-    if (job?.steps && job.steps.length > 0) {
-      setPreservedSteps(job.steps);
-    }
+    if (job?.steps.length) setPreservedSteps(job.steps);
   }, [job, setPreservedSteps]);
 
-  const triggerRender = useCallback(
-    (next: { v0: number; angle_deg: number; height: number; gravity: number }) => {
-      if (!isProjectile) return;
-      const body = {
-        engine: "3d_contyer" as const,
+  const runSimulation = useCallback(
+    (next: typeof paramsRef.current) => {
+      if (!isProjectile || isBusy) return;
+      return render({
+        engine: "3d_contyer",
         scene: "projectile_motion",
         params: {
           v0: next.v0,
@@ -92,192 +90,285 @@ export default function WhatIfControls({
           gravity: next.gravity,
         },
         storyboard: null,
-      };
-      render(body).catch(() => {
-        // Stale requests are aborted by the hook; expected during rapid drags.
       });
     },
-    [isProjectile, render],
-  );
-
-  const schedule = useCallback(
-    (next: { v0: number; angle_deg: number; height: number; gravity: number }) => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        triggerRender(next);
-      }, 350);
-    },
-    [triggerRender],
+    [isBusy, isProjectile, render],
   );
 
   const handleChange = useCallback(
     (field: keyof typeof paramsRef.current, value: number) => {
-      paramsRef.current = { ...paramsRef.current, [field]: value };
-      setV0(field === "v0" ? value : paramsRef.current.v0);
-      setAngle(field === "angle_deg" ? value : paramsRef.current.angle_deg);
-      setHeight(field === "height" ? value : paramsRef.current.height);
-      setGravity(field === "gravity" ? value : paramsRef.current.gravity);
-      schedule(paramsRef.current);
+      if (!Number.isFinite(value)) return;
+      const [min, max] = LIMITS[field];
+      const next = { ...paramsRef.current, [field]: Math.min(max, Math.max(min, value)) };
+      paramsRef.current = next;
+      setV0(next.v0);
+      setAngle(next.angle_deg);
+      setHeight(next.height);
+      setGravity(next.gravity);
     },
-    [schedule],
+    [],
   );
 
-  const math = useMemo(() => kinematics(paramsRef.current), [v0, angle, height, gravity]);
+  const math = useMemo(
+    () => kinematics(paramsRef.current),
+    [v0, angle, height, gravity],
+  );
 
-  if (isProjectile) {
+  if (!job) {
     return (
-      <section className="surface p-4 sm:p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-text flex items-center gap-2">
-            <Triangle size={16} strokeWidth={1.5} />
-            What-If controls
-          </h2>
-          <span className="pill bg-[#1c212c] border border-[#374151] text-[#9ca3af] text-[10px]">
-            Debounced 350 ms
-          </span>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {slider("Initial velocity (v0)", "m/s", v0, 5, 100, 1, (v) => handleChange("v0", v))}
-          {slider("Launch angle", "°", angle, 5, 85, 1, (v) => handleChange("angle_deg", v))}
-          {slider("Launch height", "m", height, 0, 80, 1, (v) => handleChange("height", v))}
-          <div className="col-span-full sm:col-span-2">
-            <div className="flex items-end gap-2">
-              <label className="text-xs text-muted">Gravity</label>
-              <div className="flex-1">
-                <input
-                  type="range"
-                  min="1"
-                  max="25"
-                  step="0.1"
-                  value={gravity}
-                  onChange={(e) => handleChange("gravity", parseFloat(e.target.value))}
-                  className="w-full accent-accent"
-                />
-              </div>
-              <span className="text-xs font-mono text-text">{gravity.toFixed(1)} m/s²</span>
-            </div>
-            <div className="flex flex-wrap gap-1 mt-2">
-              {PRESETS.map((p) => {
-                const active = Math.abs(gravity - p.value) < 0.01;
-                const gravityClass = active
-                  ? "bg-accent text-bg border-transparent"
-                  : "bg-[#1c212c] border-[#374151] text-[#9ca3af] hover:text-text";
-                return (
-                  <button
-                    key={p.label}
-                    onClick={() => handleChange("gravity", p.value)}
-                    className={`px-2 py-1 rounded text-[10px] font-medium border transition-colors ${gravityClass}`}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-border pt-3 mt-2 flex gap-4 overflow-x-auto pb-2 no-scrollbar">
-          {[
-            { label: "vx", value: math.vx, unit: "m/s", icon: <RotateCw size={12} strokeWidth={1.5} /> },
-            { label: "vy", value: math.vy, unit: "m/s", icon: <Sun size={12} strokeWidth={1.5} /> },
-            { label: "Flight time", value: math.flightTime, unit: "s", icon: <BarChart3 size={12} strokeWidth={1.5} /> },
-            { label: "Max height", value: math.maxHeight, unit: "m", icon: <Triangle size={12} strokeWidth={1.5} /> },
-            { label: "Range", value: math.range, unit: "m", icon: <Code2 size={12} strokeWidth={1.5} /> },
-          ].map((m) => (
-            <div key={m.label} className="flex flex-col items-center gap-1 min-w-[72px]">
-              <span className="text-[10px] text-muted">{m.label}</span>
-              <span className="text-sm font-mono text-text">{m.value.toFixed(2)}</span>
-              <span className="text-[10px] text-muted">{m.unit}</span>
-            </div>
-          ))}
-        </div>
-        <p className="text-[10px] text-muted">
-          Live kinematics computed client-side from sliders; video re-renders via POST /render.
+      <section className="space-y-3" aria-labelledby="what-if-heading">
+        <h2 id="what-if-heading" className="text-sm font-semibold text-text">
+          What-if controls
+        </h2>
+        <p className="text-xs leading-5 text-muted">
+          Run a projectile simulation to adjust its parameters.
         </p>
       </section>
     );
   }
 
-  // 2d_math read-only summary
-  const storyboard = job?.params?.storyboard ?? null;
+  if (isProjectile) {
+    const measurements = [
+      { label: "Horizontal speed", value: math.vx, unit: "m/s", icon: RotateCw },
+      { label: "Vertical speed", value: math.vy, unit: "m/s", icon: Sun },
+      { label: "Flight time", value: math.flightTime, unit: "s", icon: BarChart3 },
+      { label: "Maximum height", value: math.maxHeight, unit: "m", icon: Triangle },
+      { label: "Range", value: math.range, unit: "m", icon: Code2 },
+    ];
+
+    return (
+      <section className="space-y-4" aria-labelledby="what-if-heading">
+        <div className="what-if-heading">
+          <div>
+            <h2 id="what-if-heading" className="text-sm font-semibold text-text">
+              What-if controls
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Adjust values, then run the simulation.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-primary run-simulation-button"
+            disabled={isBusy}
+            onClick={() => void runSimulation(paramsRef.current)}
+          >
+            {isBusy ? (
+              <>
+                <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                Rendering
+              </>
+            ) : (
+              <>
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                Run
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+          <Slider
+            label="Initial speed"
+            unit="m/s"
+            value={v0}
+            min={5}
+            max={100}
+            step={1}
+            onChange={(value) => handleChange("v0", value)}
+          />
+          <Slider
+            label="Launch angle"
+            unit="°"
+            value={angle}
+            min={5}
+            max={85}
+            step={1}
+            onChange={(value) => handleChange("angle_deg", value)}
+          />
+          <Slider
+            label="Launch height"
+            unit="m"
+            value={height}
+            min={0}
+            max={80}
+            step={1}
+            onChange={(value) => handleChange("height", value)}
+          />
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="gravity-value" className="text-xs font-medium text-text">
+                Gravity
+              </label>
+              <div className="parameter-number-wrap">
+                <input
+                  id="gravity-value"
+                  type="number"
+                  min="1"
+                  max="25"
+                  step="0.1"
+                  value={gravity}
+                  onChange={(event) => handleChange("gravity", event.currentTarget.valueAsNumber)}
+                  className="parameter-number mono"
+                />
+                <span>m/s²</span>
+              </div>
+            </div>
+            <input
+              id="gravity-slider"
+              type="range"
+              min="1"
+              max="25"
+              step="0.1"
+              value={gravity}
+              aria-label="Gravity"
+              onChange={(event) => handleChange("gravity", Number(event.target.value))}
+              className="w-full accent-accent"
+            />
+            <div className="mt-2 flex flex-wrap gap-1">
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => handleChange("gravity", preset.value)}
+                  aria-pressed={Math.abs(gravity - preset.value) < 0.01}
+                  className={`rounded-md border px-2 py-1 text-xs ${
+                    Math.abs(gravity - preset.value) < 0.01
+                      ? "border-accent bg-accent text-accent-ink"
+                      : "border-border text-muted hover:bg-surface-elevated hover:text-text"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 sm:grid-cols-3">
+          {measurements.map(({ label, value, unit, icon: Icon }) => (
+            <div key={label} className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-[10px] text-muted">
+                <Icon size={12} strokeWidth={1.7} aria-hidden="true" />
+                {label}
+              </dt>
+              <dd className="mono mt-1 text-sm text-text">
+                {value.toFixed(2)}
+                <span className="ml-1 text-[10px] text-muted">{unit}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    );
+  }
+
+  const params = job.params;
+  const storyboardValue = params?.storyboard;
+  const sceneCount =
+    storyboardValue &&
+    typeof storyboardValue === "object" &&
+    !Array.isArray(storyboardValue) &&
+    "scenes" in storyboardValue &&
+    Array.isArray(storyboardValue.scenes)
+      ? storyboardValue.scenes.length
+      : null;
+
   return (
-    <section className="surface p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-text flex items-center gap-2">
-          <Code2 size={16} strokeWidth={1.5} />
-          Active storyboard
+    <section className="space-y-3" aria-labelledby="storyboard-heading">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="storyboard-heading" className="text-sm font-semibold text-text">
+          Storyboard
         </h2>
-        <span className="pill bg-[#1c212c] border border-[#374151] text-[#9ca3af] text-[10px]">
-          Read-only
-        </span>
+        <span className="text-xs text-muted">View only</span>
       </div>
-      <div className="text-xs text-muted space-y-1">
-        <div className="flex justify-between">
-          <span>Engine</span>
-          <span className="text-text">{job?.engine ?? "—"}</span>
+      <dl className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <dt className="text-[10px] text-muted">Engine</dt>
+          <dd className="mt-0.5 text-xs text-text">
+            {job.engine === "2d_math"
+              ? "2D explainer"
+              : job.engine === "3d_contyer"
+                ? "3D physics"
+                : "—"}
+          </dd>
         </div>
-        <div className="flex justify-between">
-          <span>Scene</span>
-          <span className="text-text">{job?.scene ?? "—"}</span>
+        <div>
+          <dt className="text-[10px] text-muted">Scene</dt>
+          <dd className="mono mt-0.5 text-xs text-text">{job.scene ?? "—"}</dd>
         </div>
-        {storyboard && (
-          <div className="flex justify-between">
-            <span>Scenes</span>
-            <span className="text-text">Array</span>
+        {sceneCount !== null && (
+          <div>
+            <dt className="text-[10px] text-muted">Storyboard scenes</dt>
+            <dd className="mono mt-0.5 text-xs text-text">{sceneCount}</dd>
           </div>
         )}
-      </div>
-      {job?.engine === "2d_math" && job?.scene === "function_plot" && (
-        <div className="pt-2 border-t border-border">
-          <label className="text-xs text-muted block mb-1.5">Expression</label>
-          <div className="relative">
-            <input
-              type="text"
-              defaultValue={String(job.params?.expression ?? "sin(x)")}
-              className="input w-full text-sm font-mono"
-              readOnly
-            />
-            <button
-              type="button"
-              disabled
-              className="absolute right-2 top-2 btn-ghost size-7 rounded text-xs disabled:opacity-40"
-            >
-              Re-render
-            </button>
-          </div>
-          <p className="text-[10px] text-muted mt-1">
-            Expression editing and re-render come through the same POST /render endpoint.
-          </p>
+      </dl>
+      {job.engine === "2d_math" && job.scene === "function_plot" && (
+        <div>
+          <label htmlFor="expression-preview" className="text-xs text-muted">
+            Expression
+          </label>
+          <input
+            id="expression-preview"
+            type="text"
+            value={String(params?.expression ?? "sin(x)")}
+            className="input mt-1 font-mono text-xs"
+            readOnly
+          />
         </div>
       )}
     </section>
   );
 }
 
-function slider(
-  label: string,
-  unit: string,
-  value: number,
-  min: number,
-  max: number,
-  step: number,
-  onChange: (v: number) => void,
-) {
+function Slider({
+  label,
+  unit,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  unit: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+}) {
+  const id = `slider-${label.toLowerCase().replaceAll(" ", "-")}`;
   const decimals = step % 1 === 0 ? 0 : 1;
-  const valueText = value.toFixed(decimals);
+
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex justify-between">
-        <label className="text-xs text-muted">{label}</label>
-        <span className="text-xs font-mono text-text">{valueText} {unit}</span>
+    <div className="parameter-control">
+      <div className="parameter-control-heading">
+        <label htmlFor={`${id}-value`}>{label}</label>
+        <div className="parameter-number-wrap">
+          <input
+            id={`${id}-value`}
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={value.toFixed(decimals)}
+            onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
+            className="parameter-number mono"
+          />
+          <span>{unit}</span>
+        </div>
       </div>
       <input
+        id={id}
         type="range"
         min={min}
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
+        aria-label={label}
+        onChange={(event) => onChange(Number(event.target.value))}
         className="w-full accent-accent"
       />
     </div>

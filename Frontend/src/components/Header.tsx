@@ -1,219 +1,316 @@
-import { useEffect, useState } from "react";
-import { Power, RefreshCw, History, X } from "lucide-react";
-import { useSimulationJob } from "@/hooks/useSimulationJob";
-import type { HealthResponse } from "@/types/api";
+import { useState } from "react";
+import { History, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
+import type { HealthResponse, HistoryEntry } from "@/types/api";
+import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
+import VektorLogo from "@/img/VektorLogo.png";
+
+type Theme = "light" | "dark";
 
 interface HeaderProps {
-  onHistorySelect?: (entry: {
-    id: string;
-    video_url: string | null;
-    engine: string | null;
-    scene: string | null;
-    steps: string[];
-    params: Record<string, unknown> | null;
-  }) => void;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
+  onHistorySelect: (entry: HistoryEntry) => void;
+  historyOpen: boolean;
+  onOpenHistory: () => void;
+  onCloseHistory: () => void;
+  isOnline: UseSimulationJobReturn["isOnline"];
+  health: HealthResponse | null;
+  checkHealth: UseSimulationJobReturn["checkHealth"];
+  history: HistoryEntry[];
+  removeHistory: UseSimulationJobReturn["removeHistory"];
 }
 
-export default function Header({ onHistorySelect }: HeaderProps) {
-  const { isOnline, health, checkHealth, history, removeHistory } = useSimulationJob();
-  const [open, setOpen] = useState(false);
+export default function Header({
+  theme,
+  onThemeChange,
+  onHistorySelect,
+  historyOpen,
+  onOpenHistory,
+  onCloseHistory,
+  isOnline,
+  health,
+  checkHealth,
+  history,
+  removeHistory,
+}: HeaderProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  useEffect(() => {
-    checkHealth();
-  }, [checkHealth]);
-
-  const depChecks: [string, boolean][] = [
-    ["dotnet", health?.dotnet ?? false],
-    ["ffmpeg", health?.ffmpeg ?? false],
-    ["ffprobe", health?.ffprobe ?? false],
-    ["contyer_dll", health?.contyer_dll ?? false],
-    ["manimater_python", health?.manimater_python ?? false],
-  ];
+  const dependencyChecks = health
+    ? [
+        ["dotnet", health.dotnet],
+        ["ffmpeg", health.ffmpeg],
+        ["ffprobe", health.ffprobe],
+        ["contyer_dll", health.contyer_dll],
+        ["manimater_python", health.manimater_python],
+      ] as const
+    : [];
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-bg/80 backdrop-blur-backdrop">
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded bg-accent p-[2px] flex items-center justify-center">
-            <Power size={14} strokeWidth={2} color="#0a0b0e" />
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold text-text tracking-tight">Catalyst</h1>
-            <p className="text-[10px] text-muted uppercase tracking-wider">
-              physics &amp; math simulator
-            </p>
-          </div>
+    <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
+      <div className="header-inner flex h-full flex-nowrap items-center justify-between gap-3 px-4">
+        <div className="brand-lockup flex min-w-0 items-center gap-3">
+          <img src={VektorLogo} alt="Vektor" className="brand-logo" />
         </div>
 
-        <div className="flex items-center gap-2">
+        <nav className="app-header-actions flex min-w-0 shrink-0 flex-nowrap items-center gap-1" aria-label="Application">
+          <StatusPill
+            online={isOnline}
+            health={health}
+            dependencyChecks={dependencyChecks}
+          />
           <button
-            onClick={() => setOpen(!open)}
-            className="btn-ghost size-8 rounded-md hover:bg-[#1c212c]"
-            aria-label="History"
+            type="button"
+            onClick={() => void checkHealth()}
+            className="header-action"
+            aria-label="Refresh backend status"
+            title="Refresh backend status"
           >
-            <History size={18} />
-            <span className="sr-only">History</span>
+            <RefreshCw size={15} strokeWidth={1.8} />
           </button>
+          <ThemeSwitch theme={theme} onThemeChange={onThemeChange} />
           <button
-            onClick={checkHealth}
-            className="btn-ghost size-8 rounded-md hover:bg-[#1c212c]"
-            aria-label="Refresh health"
+            type="button"
+            onClick={onOpenHistory}
+            className="header-action"
+            aria-label={`Open saved simulations (${history.length})`}
+            title="Saved simulations"
           >
-            <RefreshCw size={16} />
+            <History size={16} strokeWidth={1.8} />
           </button>
-          <StatusPill online={isOnline} health={health} depChecks={depChecks} />
+        </nav>
+
+        <div className="mobile-header-actions">
+          <StatusPill
+            online={isOnline}
+            health={health}
+            dependencyChecks={dependencyChecks}
+          />
+          <button
+            type="button"
+            className="header-action mobile-menu-button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            aria-label={mobileMenuOpen ? "Close quick menu" : "Open quick menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-quick-menu"
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+          {mobileMenuOpen && (
+            <div className="mobile-quick-menu" id="mobile-quick-menu" aria-label="Quick settings">
+              <button
+                type="button"
+                className="quick-menu-action"
+                onClick={() => {
+                  void checkHealth();
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <RefreshCw size={15} />
+                Refresh backend
+              </button>
+              <div className="quick-menu-theme">
+                <span>Appearance</span>
+                <ThemeSwitch theme={theme} onThemeChange={onThemeChange} />
+              </div>
+              <button
+                type="button"
+                className="quick-menu-action"
+                onClick={() => {
+                  onOpenHistory();
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <History size={15} />
+                Saved simulations ({history.length})
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {open && (
+      {historyOpen && (
         <HistoryDrawer
-          open={open}
-          onClose={() => setOpen(false)}
           history={history}
+          onClose={onCloseHistory}
           onRemove={removeHistory}
-          onSelect={onHistorySelect}
+          onSelect={(entry) => {
+            onHistorySelect(entry);
+            onCloseHistory();
+          }}
         />
       )}
     </header>
   );
 }
 
-function StatusPill({
-  online,
-  health,
-  depChecks,
+function ThemeSwitch({
+  theme,
+  onThemeChange,
 }: {
-  online: boolean | null;
-  health: HealthResponse | null;
-  depChecks: [string, boolean][];
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
 }) {
-  const [tooltip, setTooltip] = useState(false);
-
-  if (online === null) {
-    return Pill(
-      "bg-[#1c212c] border border-[#374151] text-[#9ca3af] animate-pulse",
-      <span className="flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-muted animate-pulse" />
-        <span className="text-xs">Connecting…</span>
-      </span>,
-    );
-  }
-
-  const ok = online && health?.status === "ok";
   return (
-    <div
-      className="relative group"
-      onMouseEnter={() => setTooltip(true)}
-      onMouseLeave={() => setTooltip(false)}
-    >
-      {Pill(
-        ok
-          ? "bg-[#166534]/10 border-[#166534]/40 text-[#4ade80]"
-          : "bg-[#7f1d1d]/10 border-[#7f1d1d]/40 text-[#f87171]",
-        <span className="flex items-center gap-1.5">
-          <span className={`w-1.5 h-1.5 rounded-full ${ok ? "bg-[#4ade80] animate-pulse" : "bg-[#f87171]"}`} />
-          <span className="text-xs font-medium">{ok ? `Online • ${health?.llm_mode}` : "Offline"}</span>
-        </span>,
-      )}
-      {tooltip && (
-        <div className="absolute top-full left-0 mt-1.5 p-2.5 bg-surface border border-border rounded shadow-lg text-[10px] text-muted whitespace-nowrap z-20">
-          {depChecks.map(([name, ok]) => (
-            <div key={name} className="flex items-center gap-1.5 mb-0.5 last:mb-0">
-              <span className="w-1 h-1 rounded-full" style={{ backgroundColor: ok ? "#22c55e" : "#ef4444" }} />
-              <span>{name}: {ok ? "ok" : "down"}</span>
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="theme-switch" role="group" aria-label="Color theme">
+      <button
+        type="button"
+        onClick={() => onThemeChange("light")}
+        className={`theme-option ${theme === "light" ? "is-active" : ""}`}
+        aria-label="Use light theme"
+        aria-pressed={theme === "light"}
+        title="Light theme"
+      >
+        <Sun size={14} strokeWidth={1.8} />
+      </button>
+      <button
+        type="button"
+        onClick={() => onThemeChange("dark")}
+        className={`theme-option ${theme === "dark" ? "is-active" : ""}`}
+        aria-label="Use dark theme"
+        aria-pressed={theme === "dark"}
+        title="Dark theme"
+      >
+        <Moon size={14} strokeWidth={1.8} />
+      </button>
     </div>
   );
 }
 
-function Pill(className: string, children: React.ReactNode) {
+function StatusPill({
+  online,
+  health,
+  dependencyChecks,
+}: {
+  online: boolean | null;
+  health: HealthResponse | null;
+  dependencyChecks: readonly (readonly [string, boolean])[];
+}) {
+  if (online === null) {
+    return (
+      <span className="status-indicator status-connecting">
+        <span className="status-dot" aria-hidden="true" />
+        <span className="status-label">CONNECTING</span>
+      </span>
+    );
+  }
+
+  const isHealthy = online && health?.status === "ok";
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${className}`}
-    >
-      {children}
-    </span>
+    <details className="group relative">
+      <summary
+        aria-label={isHealthy ? "Backend online" : "Backend offline"}
+        className={`status-indicator cursor-pointer list-none ${
+          isHealthy ? "status-online" : "status-offline"
+        }`}
+      >
+        <span className="status-dot" aria-hidden="true" />
+        <span className="status-label">{isHealthy ? "ONLINE" : "OFFLINE"}</span>
+      </summary>
+      <div className="status-popover absolute right-0 top-full mt-2 w-56 border border-border bg-surface p-3">
+        <p className="mb-2 text-xs font-medium text-text">Backend dependencies</p>
+        {dependencyChecks.length ? (
+          <ul className="space-y-1.5">
+            {dependencyChecks.map(([name, ok]) => (
+              <li key={name} className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-muted">{name}</span>
+                <span className={ok ? "text-success" : "text-danger"}>
+                  {ok ? "Available" : "Missing"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs leading-5 text-muted">
+            Could not reach the backend. Start the server and refresh its status.
+          </p>
+        )}
+      </div>
+    </details>
   );
 }
 
 function HistoryDrawer({
-  open,
-  onClose,
   history,
+  onClose,
   onRemove,
   onSelect,
 }: {
-  open: boolean;
+  history: HistoryEntry[];
   onClose: () => void;
-  history: {
-    id: string;
-    prompt: string | null;
-    engine: string | null;
-    scene: string | null;
-    video_url: string | null;
-    created_at: number;
-    steps: string[];
-    params: Record<string, unknown> | null;
-  }[];
   onRemove: (id: string) => void;
-  onSelect?: (entry: { id: string; video_url: string | null; engine: string | null; scene: string | null; steps: string[]; params: Record<string, unknown> | null }) => void;
+  onSelect: (entry: HistoryEntry) => void;
 }) {
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex" aria-modal="true" role="dialog">
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <aside className="w-80 bg-surface border-l border-border flex flex-col shadow-2xl translate-x-0 transition-transform duration-200">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-          <h2 className="text-sm font-semibold text-text">Session history</h2>
-          <button onClick={onClose} className="btn-ghost size-7 rounded hover:bg-[#1c212c]">
+    <div
+      className="history-backdrop fixed inset-0 z-50 flex justify-end bg-black/25"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <aside
+        className="history-drawer flex h-full w-[min(100vw,24rem)] flex-col border-l border-border bg-surface"
+        aria-modal="true"
+        role="dialog"
+        aria-labelledby="history-title"
+      >
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <div>
+            <h2 id="history-title" className="text-base font-semibold text-text">
+              Saved simulations
+            </h2>
+            <p className="mt-1 text-xs text-muted">Stored in this browser</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-quiet size-8 p-0"
+            aria-label="Close saved simulations"
+          >
             <X size={16} />
-            <span className="sr-only">Close</span>
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="flex-1 space-y-2 overflow-y-auto p-4">
           {history.length === 0 ? (
-            <div className="text-center py-10 text-xs text-muted">No completed jobs yet.</div>
+            <div className="border border-dashed border-border-strong px-4 py-8 text-center">
+              <p className="text-sm font-medium text-text">Nothing saved yet</p>
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Completed videos appear here. Create a simulation to start a history.
+              </p>
+            </div>
           ) : (
             history.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex items-stretch gap-1 border border-border bg-bg"
+              >
                 <button
-                  key={entry.id}
-                  onClick={() => {
-                    onSelect?.({
-                      id: entry.id,
-                      video_url: entry.video_url,
-                      engine: entry.engine,
-                      scene: entry.scene ?? null,
-                      steps: entry.steps,
-                      params: entry.params,
-                    });
-                  }}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0a0b0e]/40 hover:bg-[#0a0b0e]/60 text-left transition-colors group"
+                  type="button"
+                  onClick={() => onSelect(entry)}
+                  className="min-w-0 flex-1 px-3 py-3 text-left hover:bg-surface-elevated"
                 >
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs text-text truncate">{entry.prompt || "(untitled)"}</div>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className="pill bg-[#1c212c] border border-[#374151] text-[#9ca3af]">
-                      {entry.engine}
-                    </span>
-                    <span className="text-[10px] text-muted">
-                      {new Date(entry.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemove(entry.id);
-                  }}
-                  className="btn-ghost size-6 rounded hover:bg-[#1c212c] opacity-0 group-hover:opacity-100"
-                  aria-label="Remove"
-                >
-                  <X size={12} strokeWidth={2} />
+                  <span className="block truncate text-sm font-medium text-text">
+                    {entry.prompt || entry.scene || "Untitled simulation"}
+                  </span>
+                  <span className="mt-1 block text-xs text-muted">
+                    {entry.engine === "3d_contyer" ? "3D physics" : "2D explainer"}
+                    {" / "}
+                    {new Date(entry.created_at).toLocaleString([], {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </span>
                 </button>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onRemove(entry.id)}
+                  className="btn-quiet m-1 size-8 shrink-0 p-0"
+                  aria-label={`Remove ${entry.scene || "simulation"} from saved simulations`}
+                  title="Remove from saved simulations"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             ))
           )}
         </div>
