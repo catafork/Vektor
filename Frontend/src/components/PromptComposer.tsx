@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Play, X } from "lucide-react";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
-import { DEMO_PRESETS } from "@/types/api";
+import { DEMO_PRESETS, type EngineMode } from "@/types/api";
 
 interface PromptComposerProps {
   submit: UseSimulationJobReturn["submit"];
@@ -48,6 +48,7 @@ export default function PromptComposer({
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("all");
+  const [engineMode, setEngineMode] = useState<EngineMode>("3d");
   const [selectedPreset, setSelectedPreset] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isBusy = status === "submitting" || status === "polling";
@@ -111,6 +112,7 @@ export default function PromptComposer({
     await submit({
       prompt: problem ? `${categoryHint}${problem}` : categoryHint || undefined,
       image,
+      engine_mode: engineMode,
     });
   };
 
@@ -226,6 +228,39 @@ export default function PromptComposer({
         </div>
       )}
 
+      <div
+        className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-bg p-1"
+        role="group"
+        aria-label="Rendering engine mode"
+      >
+        <button
+          type="button"
+          onClick={() => setEngineMode("3d")}
+          disabled={isBusy}
+          aria-pressed={engineMode === "3d"}
+          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            engineMode === "3d"
+              ? "bg-surface text-text shadow-sm border border-border"
+              : "text-muted hover:text-text border border-transparent"
+          }`}
+        >
+          3D Engine
+        </button>
+        <button
+          type="button"
+          onClick={() => setEngineMode("2d")}
+          disabled={isBusy}
+          aria-pressed={engineMode === "2d"}
+          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            engineMode === "2d"
+              ? "bg-surface text-text shadow-sm border border-border"
+              : "text-muted hover:text-text border border-transparent"
+          }`}
+        >
+          2D (Manim)
+        </button>
+      </div>
+
       <button
         type="submit"
         disabled={isBusy || !hasContent}
@@ -265,11 +300,14 @@ export default function PromptComposer({
               key={preset.label}
               type="button"
               onClick={() => {
+                const nextMode: EngineMode =
+                  preset.engine === "3d_contyer" ? "3d" : "2d";
                 setPrompt(preset.prompt);
                 setSelectedPreset(preset.scene);
                 setCategory(PRESET_CATEGORIES[preset.scene]);
+                setEngineMode(nextMode);
                 removeImage();
-                void submit({ prompt: preset.prompt });
+                void submit({ prompt: preset.prompt, engine_mode: nextMode });
               }}
               disabled={isBusy}
               className={`preset-card ${selectedPreset === preset.scene ? "is-selected" : ""}`}

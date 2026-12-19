@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { HealthResponse, Job, HistoryEntry } from "@/types/api";
+import type { EngineMode, HealthResponse, Job, HistoryEntry } from "@/types/api";
 import {
   fetchHealth,
   generateSimulation,
@@ -27,7 +27,7 @@ export interface UseSimulationJobReturn {
   health: HealthResponse | null;
   history: HistoryEntry[];
   fullVideoUrl: string | null;
-  submit: (fields: { prompt?: string; image?: File | null }) => Promise<void>;
+  submit: (fields: { prompt?: string; image?: File | null; engine_mode?: EngineMode }) => Promise<void>;
   render: (body: Parameters<typeof renderScene>[0]) => Promise<void>;
   retry: () => void;
   cancel: () => void;
@@ -156,7 +156,7 @@ export function useSimulationJob(): UseSimulationJobReturn {
   );
 
   const submit = useCallback(
-    async (fields: { prompt?: string; image?: File | null }) => {
+    async (fields: { prompt?: string; image?: File | null; engine_mode?: EngineMode }) => {
       cancel();
       setError(null);
       setStatus("submitting");

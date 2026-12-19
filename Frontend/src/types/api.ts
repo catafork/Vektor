@@ -1,4 +1,5 @@
 export type Engine = "3d_contyer" | "2d_math";
+export type EngineMode = "3d" | "2d";
 export type JobStatus = "queued" | "routing" | "rendering_video" | "done" | "failed";
 export type JsonValue =
   | string
@@ -37,6 +38,7 @@ export interface Job {
   job_id: string;
   status: JobStatus;
   engine: Engine | null;
+  engine_used?: string | null;
   scene: string | null;
   params: Record<string, JsonValue> | null;
   steps: string[];
@@ -58,6 +60,7 @@ export interface HistoryEntry {
   prompt: string | null;
   filename: string | null;
   engine: Engine | null;
+  engine_used?: string | null;
   scene: string | null;
   params: Record<string, unknown> | null;
   steps: string[];
