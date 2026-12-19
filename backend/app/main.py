@@ -4,6 +4,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from app.config import settings
 from app.router_llm import resize_image_for_vision, route
 from app.schemas import JobResponse, RenderRequest, RouterOutput
 from app.workers import _new_job, get_job, render_job
+from rag.vector_db import ensure_index_ready
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUTS_DIR = BASE_DIR / "outputs"
@@ -50,8 +52,10 @@ async def lifespan(app: FastAPI):
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     TMP_DIR.mkdir(parents=True, exist_ok=True)
 
+    rag_stats = ensure_index_ready()
     print(f"[startup] dependency checks: {_dependency_checks()}")
-    print(f"[startup] LLM_MODE={settings.LLM_MODE}")
+    print(f"[startup] LLM_MODE={settings.LLM_MODE} OLLAMA_MODEL={settings.OLLAMA_MODEL}")
+    print(f"[startup] RAG index ready: {rag_stats['total_chunks']} chunks ({rag_stats['embed_backend']})")
 
     yield
 
@@ -96,6 +100,8 @@ async def health():
     return {
         **_dependency_checks(),
         "llm_mode": settings.LLM_MODE,
+        "llm_model": settings.OLLAMA_MODEL,
+        "embed_model": settings.OLLAMA_EMBED_MODEL,
         "status": "ok",
     }
 
@@ -104,6 +110,7 @@ async def health():
 async def generate(
     prompt: str | None = Form(default=None),
     image: UploadFile | None = File(default=None),
+    engine_mode: Literal["3d", "2d"] = Form(default="3d"),
 ):
     if not prompt and not image:
         raise HTTPException(status_code=400, detail="prompt or image required")
@@ -121,8 +128,16 @@ async def generate(
                 shutil.copyfileobj(image.file, f)
             image_path = resize_image_for_vision(str(tmp_file))
 
-        # Route inline so we surface LLM errors immediately.
-        router_out: RouterOutput = await route(prompt or "", image_path)
+        # Route inline using the dedicated 3D or 2D LLM object.
+        router_out: RouterOutput = await route(
+            prompt or "",
+            image_path,
+            engine_mode=engine_mode,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     finally:
         for path_item in {str(tmp_file) if tmp_file else None, image_path}:
             if path_item:
@@ -141,6 +156,8 @@ async def generate(
         scene=router_out.scene,
         params=render_params,
         steps=router_out.steps,
+        explanation=router_out.explanation.model_dump() if router_out.explanation else None,
+        storyboard=router_out.storyboard,
     )
 
     async def _pipeline():
@@ -203,9 +220,12 @@ async def get_job_endpoint(job_id: str):
         "job_id": job["job_id"],
         "status": job["status"],
         "engine": job["engine"],
+        "engine_used": job.get("engine_used"),
         "scene": job["scene"],
         "params": job["params"],
         "steps": job["steps"],
+        "explanation": job.get("explanation"),
+        "storyboard": job.get("storyboard"),
         "stage": job["stage"],
         "video_url": job["video_url"],
         "cached": job["cached"],

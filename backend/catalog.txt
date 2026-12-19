@@ -1,0 +1,110 @@
+# Catalyst Simulation Catalog & Engine Reference
+
+## ROUTING & ENGINE SELECTION
+
+Catalyst routes every user prompt (and optional uploaded textbook image) to one of two rendering engines via `RouterOutput` (`app/schemas.py`):
+- `engine`: `"3d_contyer"` | `"2d_math"`
+- `scene`:
+  - For `"3d_contyer"`: `"projectile_motion"`
+  - For `"2d_math"`: `"function_2d"` (alias `"function_plot"`), `"bst_insert"`, `"nn_forward"` (plus legacy Manimater storyboard slugs: `"bar_chart"`, `"circuit"`, `"synchronous_motor"`, `"pid_response"`, `"cpu_pipeline"`)
+- `params`: engine-native dictionary of extracted numerical/string/array parameters
+- `storyboard`: `null` for `"3d_contyer"`, required object `{"title": string, "scene": string, "scenes": [...]}` for `"2d_math"`
+- `steps`: `string[]` of concise, unnumbered analytical steps (do NOT prepend `"1. "`, `"2. "`)
+
+Routing Rules:
+1. Route to **3D Engine (`3d_contyer`)** when the query describes 3D spatial kinematics or projectile motion (`projectile`, `ball`, `throw`, `thrown`, `launch`, `cliff`, `trajectory`, `angle`, `gravity`, `m/s`, `range`, `height`, `v0`).
+2. Route to **2D Engine (`2d_math`)** when the query describes calculus/functions (`derivative`, `tangent`, `slope`, `function`, `plot`, `f(x)`, `x^2`, `x^3`), tree algorithms (`bst`, `binary search tree`, `insert`, `tree`, `node`), or neural networks (`neural`, `nn`, `forward`, `relu`, `sigmoid`, `perceptron`, `layer`, `network`, `ml`).
+3. Anti-hallucination rules: Return ONE valid JSON object only (no markdown code fences, no prose). Never invent numerical values that contradict the prompt or image; use documented defaults when omitted.
+
+## ENGINE 1: 3D ENGINE (Contyer3D)
+
+Runtime & Subprocess Contract:
+- Implemented in C#/.NET (`contyer-engine/Contyer.CLI` + `Contyer.Core`) and invoked by `Contyer3DAdapter` (`app/engines/contyer_3d.py`) via:
+  `dotnet engines/contyer_3d/Contyer.CLI.dll --input <scene.json> --output <output.mp4>`
+- Input JSON (`scene.json`):
+  `{"scene": "projectile", "width": 1280, "height": 720, "fps": 30, "durationSec": <5.0..10.0>, "params": {"v0": float, "angle_deg": float, "height": float, "gravity": float}}`
+- `durationSec` is computed from projectile flight time `t_flight + 0.5`, clamped to `[5.0, 10.0]` seconds.
+
+Visuals, Camera & HUD:
+- Software-rendered 3D scene (`SoftwareRenderer.cs`, `ProjectileScene.cs`) piped to FFmpeg as raw frames to produce a silent 1280x720 @ 30fps `yuv420p` MP4.
+- Renders: ground grid, procedural launch pedestal (`_ledge`, only visible when `height > 0.0`), animated orange projectile sphere (`_sphere`), preview dashed/faint trajectory, active yellow trail, green velocity vector, and red impact ring.
+- Top-left 5x7 bitmap HUD displays live telemetry (`PROJECTILE`, `V0`, `ANGLE`, `HEIGHT`, `G`, `T`, `X`, `Y`, `M/S`).
+
+## ENGINE 2: 2D ENGINE (Math2D / Manimater)
+
+Runtime & Subprocess Contract:
+- Invoked by `Manimater2DAdapter` (`app/engines/manimater_2d.py`) in an isolated virtualenv (`engines/math_2d/manimater/.venv`) via:
+  `python engines/math_2d/cli.py --input <job.json> --output <output.mp4>`
+- Input JSON (`job.json`):
+  `{"mode": "storyboard", "scene": "<scene_name>", "params": {...}, "storyboard": {...}, "seconds": 6.0, "quality": "low", "workers": 2}`
+
+Visuals & HUD (`engines/math_2d/render_2d.py`):
+- Primary scenes (`function_2d` / `function_plot`, `bst_insert`, `nn_forward`) render directly via Pillow + FFmpeg (`libx264`, `yuv420p`, `-an`) at 1280x720 @ 30fps on a dark obsidian `#0B0C0F` canvas with `#181C24` grid, `#FF6B2C` vermilion, `#38BDF8` cyan, and `#22C55E` green accents.
+- Each 2D scene renders a top-left rounded HUD card (`2D FUNCTION`, `2D BST INSERT`, or `2D NN FORWARD`).
+- Legacy Manimater storyboard components fall back to `manimate.preview.render` inside `engines/math_2d/cli.py`.
+
+## SCHEMA: projectile_motion
+
+- **Engine used:** `3d_contyer` (3D Engine)
+- **Trigger intents / keywords:** `projectile`, `ball`, `thrown`, `throw`, `launch`, `trajectory`, `cliff`, `gravity`, `velocity`, `v0`, `angle`, `degrees`, `range`, `height`, `m/s`, `kinematic`
+- **Parameters:**
+  - `v0` (`float`, required, units: `m/s`, default: `40.0`, What-If UI range: `5`–`100`)
+  - `angle_deg` (`float`, required, units: `degrees`, default: `45.0`, What-If UI range: `5`–`85`)
+  - `height` (`float`, optional, units: `m`, default: `0.0`, What-If UI range: `0`–`80`) — initial launch elevation above ground
+  - `gravity` (`float`, optional, units: `m/s^2`, default: `9.81`, What-If UI range: `1`–`25`)
+- **Edge-case parsing rules:**
+  - Ground launches (`"from the ground"`, `"ground level"`, or no cliff/tower/ledge mentioned) MUST set `height = 0.0`. Never place maximum apex height `H` in `height`.
+  - Extract explicit gravity (`g = 9.8`, `g=10`, `9.8 m/s^2`, `9.8 m/s²`, `Moon`=`1.62`, `Mars`=`3.71`, `Jupiter`=`24.79`). Default to `9.81` only when omitted.
+- **Example:**
+  - Prompt: `"A ball is launched from the ground at 25 m/s at an angle of 45 degrees. Take g = 9.8 m/s²."`
+  - JSON: `{"engine": "3d_contyer", "scene": "projectile_motion", "params": {"v0": 25.0, "angle_deg": 45.0, "height": 0.0, "gravity": 9.8}, "storyboard": null, "steps": ["Resolve initial velocity: vx = 17.68 m/s, vy = 17.68 m/s", "Time of flight: t = 3.61 s", "Horizontal range: x = 63.78 m", "Max height: h_max = 15.94 m"]}`
+
+## SCHEMA: function_2d
+
+- **Engine used:** `2d_math` (2D Engine; accepts `"function_2d"` or `"function_plot"`)
+- **Trigger intents / keywords:** `derivative`, `tangent`, `slope`, `function`, `plot`, `f(x)`, `x^2`, `x^3`, `x²`, `x³`, `polynomial`
+- **Parameters (for `f(x) = a*x^3 + b*x^2 + c*x + d`):**
+  - `a` (`float`, optional, default: `0.0`, coefficient of `x^3`)
+  - `b` (`float`, optional, default: `1.0`, coefficient of `x^2`, What-If UI range: `-5`–`5`)
+  - `c` (`float`, optional, default: `-4.0`, coefficient of `x`, What-If UI range: `-5`–`5`)
+  - `d` (`float`, optional, default: `3.0`, constant term, What-If UI range: `-5`–`5`)
+  - `x0` (`float`, optional, default: `3.0`, evaluation point for derivative & tangent, What-If UI range: `-5`–`5`)
+- **Edge-case parsing rules:**
+  - Normalizes `²` -> `^2`, `³` -> `^3`, `−` -> `-`, and stops parsing the expression before `"at x = ..."`.
+  - 2D renderer draws `f(x)` left-to-right, highlights `(x0, f(x0))`, and collapses a secant line into the exact tangent line + slope triangle (`HUD: 2D FUNCTION, F(X), X0, F(X0), SLOPE M, TANGENT`).
+- **Example:**
+  - Prompt: `"Find the derivative and tangent line of f(x) = x^2 - 4x + 3 at x = 3."`
+  - JSON: `{"engine": "2d_math", "scene": "function_2d", "params": {"scene": "function_2d", "a": 0.0, "b": 1.0, "c": -4.0, "d": 3.0, "x0": 3.0}, "storyboard": {"title": "Derivative of f(x) = x² - 4x + 3", "scene": "function_2d", "scenes": [{"component": "function_plot", "params": {"expression": "x² - 4x + 3", "title": "f(x) = x² - 4x + 3", "x_label": "x", "y_label": "y"}}]}, "steps": ["Function: f(x) = x² - 4x + 3", "Derivative: f'(x) = 2x - 4", "Evaluate at x₀ = 3: f(3) = 0, slope m = f'(3) = 2", "Tangent line: y = 2x - 6"]}`
+
+## SCHEMA: bst_insert
+
+- **Engine used:** `2d_math` (2D Engine)
+- **Trigger intents / keywords:** `bst`, `binary search tree`, `insert`, `tree`, `node`
+- **Parameters:**
+  - `values` (`int[]`, required, default: `[50, 30, 70, 20, 40, 60, 80]`, ordered list of unique integers)
+- **Edge-case parsing rules:**
+  - Extracts integers in order, deduplicates while preserving insertion order, and clamps to `3`–`10` values (falls back to default if fewer than 3 integers are found).
+  - 2D renderer computes non-overlapping `(x, y)` coordinates by depth, highlights the root-to-parent comparison path, and pops in each new node (`HUD: 2D BST INSERT, INSERTING, NODES, COMPARISONS, HEIGHT`).
+- **Example:**
+  - Prompt: `"Insert the values 50, 30, 70, 20, 40, 60, 80 into a Binary Search Tree step by step."`
+  - JSON: `{"engine": "2d_math", "scene": "bst_insert", "params": {"scene": "bst_insert", "values": [50, 30, 70, 20, 40, 60, 80]}, "storyboard": {"title": "Binary Search Tree Insertion", "scene": "bst_insert", "scenes": [{"component": "binary_search_tree", "params": {"values": [50, 30, 70, 20, 40, 60, 80], "traversal": "inorder"}}]}, "steps": ["Insert 50 as root", "Insert 30: 30 < 50 (left)", "Insert 70: 70 > 50 (right)", "In-order traversal (sorted, 10 comparisons, height 3): 20, 30, 40, 50, 60, 70, 80"]}`
+
+## SCHEMA: nn_forward
+
+- **Engine used:** `2d_math` (2D Engine)
+- **Trigger intents / keywords:** `neural`, `nn`, `forward`, `relu`, `sigmoid`, `perceptron`, `layer`, `network`, `ml`
+- **Parameters:**
+  - `arch` (`int[]`, optional, default: `[2, 3, 1]`, layer sizes parsed from `N-M-K` pattern, clamped to `1`–`4` nodes per layer, max 4 layers)
+  - `inputs` (`float[]`, optional, default: `[0.8, 0.4]`, input vector padded/trimmed to `arch[0]`, What-If UI range: `-1.0`–`1.0`)
+  - `activation` (`"relu" | "sigmoid"`, optional, default: `"relu"`)
+- **Edge-case parsing rules:**
+  - Uses deterministic fixed weights and biases so forward-pass pre-activations `z1 = W1*x + b1`, activations `a1 = act(z1)`, and final output `y` are reproducible.
+  - 2D renderer draws weight-colored edges and animates signal pulses left-to-right (`HUD: 2D NN FORWARD, ARCH, ACT, PHASE, OUTPUT`).
+- **Example:**
+  - Prompt: `"Visualize a neural network forward pass with inputs [0.8, 0.4] through a 2-3-1 network using ReLU activation."`
+  - JSON: `{"engine": "2d_math", "scene": "nn_forward", "params": {"scene": "nn_forward", "arch": [2, 3, 1], "inputs": [0.8, 0.4], "activation": "relu"}, "storyboard": {"title": "Neural Network Forward Pass (2-3-1)", "scene": "nn_forward", "scenes": [{"component": "neural_network", "params": {"layers": [2, 3, 1], "forward_pass": true}}]}, "steps": ["Input vector x = [0.80, 0.40] (architecture 2-3-1, ReLU)", "Hidden pre-activations z¹ = W¹x + b¹ = [0.598, 0.250, 0.094]", "Hidden activations a¹ = ReLU(z¹) = [0.598, 0.250, 0.094]", "Output prediction y = [0.3699]"]}`
+
+## WHAT-IF RE-RENDERING & CACHING
+
+- **Direct Re-render (`POST /render`):** Frontend What-If controls bypass the AI router and post `RenderRequest` (`engine`, `scene`, `params`, `storyboard`) directly to `/render`.
+- **SHA-256 Caching (`app/cache.py`, `app/workers.py`):** Cache key = `sha256({"engine": engine, "scene": scene, "params": sorted(params)})`. Cached MP4s are validated with `ffprobe` and written atomically (`.tmp.mp4` -> `os.replace`) into `outputs/{hash}.mp4`, served at `/videos/{hash}.mp4`.

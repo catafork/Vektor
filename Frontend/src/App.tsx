@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import Header from "@/components/Header";
 import NavigationRail, { type AppSection } from "@/components/NavigationRail";
@@ -13,7 +12,6 @@ import PromptComposer from "@/components/PromptComposer";
 import SettingsDialog from "@/components/SettingsDialog";
 import VideoStage from "@/components/VideoStage";
 import StepsPanel from "@/components/StepsPanel";
-import WhatIfControls from "@/components/WhatIfControls";
 import StatusBanner from "@/components/StatusBanner";
 import { useSimulationJob } from "@/hooks/useSimulationJob";
 import {
@@ -58,24 +56,25 @@ export default function App() {
     error,
     history,
     submit,
-    render,
     checkHealth,
     clearError,
     loadHistory,
     removeHistory,
   } = useSimulationJob();
   const [isUpdating, setIsUpdating] = useState(false);
-  const [preservedSteps, setPreservedSteps] = useState<string[]>([]);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
-  const [activePanel, setActivePanel] = useState<"controls" | "steps">("controls");
   const [activeSection, setActiveSection] = useState<AppSection>("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [theaterPanel, setTheaterPanel] = useState<"prompt" | "inspector" | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+<<<<<<< HEAD
   const editorRef = useRef<HTMLDivElement | null>(null);
   const controlsTabRef = useRef<HTMLButtonElement>(null);
   const stepsTabRef = useRef<HTMLButtonElement>(null);
+=======
+  const editorRef = useRef<HTMLElement | null>(null);
+>>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -98,7 +97,6 @@ export default function App() {
   const handleSubmit = useCallback(
     (fields: Parameters<typeof submit>[0]) => {
       setActiveJob(null);
-      setPreservedSteps([]);
       return submit(fields);
     },
     [submit],
@@ -137,18 +135,9 @@ export default function App() {
         elapsed_sec: null,
         error: null,
       });
-      setPreservedSteps(entry.steps);
       setIsUpdating(false);
     },
     [],
-  );
-
-  const handleRender = useCallback(
-    async (body: Parameters<typeof render>[0]) => {
-      setActiveJob(null);
-      await render(body);
-    },
-    [render],
   );
 
   const handleNavigate = useCallback((section: AppSection) => {
@@ -192,22 +181,6 @@ export default function App() {
     }
   }, [dockLayout]);
 
-  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-
-    const nextPanel =
-      event.key === "Home"
-        ? "controls"
-        : event.key === "End"
-          ? "steps"
-          : activePanel === "controls"
-            ? "steps"
-            : "controls";
-    setActivePanel(nextPanel);
-    (nextPanel === "controls" ? controlsTabRef : stepsTabRef).current?.focus();
-  };
-
   return (
     <div
       className="app-shell flex h-[100dvh] min-h-0 min-w-0 flex-col bg-bg text-text"
@@ -248,6 +221,7 @@ export default function App() {
             />
           </div>
 
+<<<<<<< HEAD
           <section className="dock-prompt" id="dock-prompt" aria-label="New simulation">
             <div ref={editorRef} className="command-scroll-area">
               <PromptComposer
@@ -332,6 +306,11 @@ export default function App() {
                       : null
                   }
                 />
+=======
+            <div className="details-shelf shrink-0 border-t border-border">
+              <div className="details-panel">
+                <StepsPanel job={displayJob} />
+>>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
               </div>
             </div>
           </section>

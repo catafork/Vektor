@@ -5,12 +5,18 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
-    LLM_MODE: str = "offline_mock"
-    OLLAMA_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "gemma4:12b-it-qat"
-    OLLAMA_NUM_CTX: int = 8192
+    LLM_MODE: str = "ollama"
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_URL: str | None = None
+    OLLAMA_MODEL: str = "gemma4:e4b"
+    OLLAMA_EMBED_MODEL: str = "nomic-embed-text"
+    OLLAMA_NUM_CTX: int = 16384
     OLLAMA_KEEP_ALIVE: str = "30m"
     LLM_FALLBACK_TO_MOCK: bool = True
+
+    @property
+    def ollama_base_url(self) -> str:
+        return (self.OLLAMA_URL or self.OLLAMA_BASE_URL).rstrip("/")
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-2.5-flash"
     CONTYER_DLL_PATH: str = "./engines/contyer_3d/Contyer.CLI.dll"

@@ -51,6 +51,11 @@ export default function StatusBanner({ job, status }: StatusBannerProps) {
           <span className="mt-1 block break-words leading-5 text-muted">{job.error}</span>
         )}
       </span>
+      {job?.engine && (
+        <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted">
+          {job.engine === "2d_math" || job.engine_used === "2d_manim" ? "2D Manim" : "3D Engine"}
+        </span>
+      )}
       {job?.cached && <span className="shrink-0 text-muted">Cached</span>}
       {isDone && job?.render_time_sec != null && (
         <span className="mono shrink-0 text-muted">

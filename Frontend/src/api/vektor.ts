@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import type {
+  EngineMode,
   GenerateResponse,
   HealthResponse,
   Job,
@@ -42,10 +43,10 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
 }
 
 export async function generateSimulation(
-  fields: { prompt?: string; image?: File | null },
+  fields: { prompt?: string; image?: File | null; engine_mode?: EngineMode },
   signal?: AbortSignal,
 ): Promise<GenerateResponse> {
-  const { prompt, image } = fields;
+  const { prompt, image, engine_mode = "3d" } = fields;
   const formData = new FormData();
   let hasFields = false;
   if (prompt !== undefined && prompt !== null && prompt !== "") {
@@ -59,6 +60,7 @@ export async function generateSimulation(
   if (!hasFields) {
     throw new Error("A prompt or image is required");
   }
+  formData.append("engine_mode", engine_mode);
 
   const response = await fetch(`${baseUrl()}/generate`, {
     method: "POST",
