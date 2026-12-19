@@ -33,10 +33,12 @@ class _Projectile3DCanvasState extends State<Projectile3DCanvas> {
   double _pitch = 0.32;
   Offset? _lastPanPos;
   Timer? _timer;
+  bool _mounted = false;
 
   @override
   void initState() {
     super.initState();
+    _mounted = true;
     if (widget.autoPlay) _startTimer();
   }
 
@@ -55,6 +57,7 @@ class _Projectile3DCanvasState extends State<Projectile3DCanvas> {
   @override
   void dispose() {
     _timer?.cancel();
+    _mounted = false;
     super.dispose();
   }
 
@@ -69,6 +72,7 @@ class _Projectile3DCanvasState extends State<Projectile3DCanvas> {
   }
 
   void _onTick(Timer _) {
+    if (!_mounted) return;
     setState(() {
       _progress = (_progress + 0.016 * _speed / _loopSeconds) % 1.0;
       if (_progress < 0) _progress += 1.0;

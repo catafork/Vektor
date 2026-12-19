@@ -111,6 +111,12 @@ class PolynomialParams {
   final double xMax;
   final String expressionLabel;
 
+  /// Convenience accessors for cubic-style sliders: coeffs[i] = coeff of x^i.
+  double get a => coeffs.length > 3 ? coeffs[3] : 0.0;
+  double get b => coeffs.length > 2 ? coeffs[2] : 0.0;
+  double get c => coeffs.length > 1 ? coeffs[1] : 0.0;
+  double get d => coeffs.length > 0 ? coeffs[0] : 0.0;
+
   PolynomialParams copyWith({
     List<double>? coeffs,
     double? xMin,
@@ -197,6 +203,17 @@ class SolutionResult {
   final List<String> steps;
   final Map<String, String> keyMetrics;
   final bool usedFallbackParser;
+
+  String get engineLabel {
+    switch (type) {
+      case SimulationType.projectile:
+        return '3D Physics';
+      case SimulationType.derivative:
+        return '2D Derivative';
+      case SimulationType.polynomial:
+        return '2D Polynomial';
+    }
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,

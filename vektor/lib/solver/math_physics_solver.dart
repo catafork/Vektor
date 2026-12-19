@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import '../models/vektor_models.dart';
 
 class MathPhysicsSolver {
-  SolutionResult solve(ParsedExtraction extraction, String rawInput) {
+  static SolutionResult solve(ParsedExtraction extraction, String rawInput) {
     switch (extraction.type) {
       case SimulationType.projectile:
         final p = extraction.rawParams;
@@ -66,7 +66,7 @@ class MathPhysicsSolver {
     }
   }
 
-  SolutionResult solveProjectile(
+  static SolutionResult solveProjectile(
     ProjectileParams params, {
     String rawInput = '',
   }) {
@@ -115,7 +115,7 @@ class MathPhysicsSolver {
     );
   }
 
-  double _inverseAngle(ProjectileParams params) {
+  static double _inverseAngle(ProjectileParams params) {
     final heightDelta =
         (params.givenMaxHeight ?? params.height) - params.height;
     final ratio = heightDelta <= 0
@@ -125,7 +125,7 @@ class MathPhysicsSolver {
     return math.asin(sinTheta) * 180 / math.pi;
   }
 
-  SolutionResult solveDerivative(
+  static SolutionResult solveDerivative(
     DerivativeParams params, {
     String rawInput = '',
   }) {
@@ -175,7 +175,7 @@ class MathPhysicsSolver {
     );
   }
 
-  SolutionResult solvePolynomial(
+  static SolutionResult solvePolynomial(
     PolynomialParams params, {
     String rawInput = '',
   }) {
@@ -239,7 +239,7 @@ class MathPhysicsSolver {
     );
   }
 
-  double _evaluate(List<double> coeffs, double x) {
+  static double _evaluate(List<double> coeffs, double x) {
     var value = 0.0;
     for (var i = coeffs.length - 1; i >= 0; i--) {
       value = value * x + coeffs[i];
@@ -247,7 +247,7 @@ class MathPhysicsSolver {
     return value;
   }
 
-  List<double> _findRoots(List<double> coeffs, double xMin, double xMax) {
+  static List<double> _findRoots(List<double> coeffs, double xMin, double xMax) {
     const samples = 4000;
     final roots = <double>[];
     var previousX = xMin;
@@ -284,13 +284,13 @@ class MathPhysicsSolver {
     return roots;
   }
 
-  void _addDedupedRoot(List<double> roots, double root) {
+  static void _addDedupedRoot(List<double> roots, double root) {
     if (!roots.any((existing) => (existing - root).abs() < 1e-3)) {
       roots.add(root);
     }
   }
 
-  String _formatPolynomial(List<double> coeffs) {
+  static String _formatPolynomial(List<double> coeffs) {
     final superscripts = {'2': '²', '3': '³', '4': '⁴', '5': '⁵'};
     final terms = <String>[];
     for (var i = coeffs.length - 1; i >= 0; i--) {
@@ -310,12 +310,12 @@ class MathPhysicsSolver {
     return terms.isEmpty ? '0' : terms.join();
   }
 
-  String _fmt(double value) {
+  static String _fmt(double value) {
     if (value.abs() < 1e-9) return '0';
     return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
-  double _number(dynamic value, double fallback) =>
+  static double _number(dynamic value, double fallback) =>
       value is num ? value.toDouble() : fallback;
 }
 

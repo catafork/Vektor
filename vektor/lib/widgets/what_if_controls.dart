@@ -26,17 +26,17 @@ class WhatIfControls extends StatelessWidget {
           style: VektorTheme.bodyText(size: 17).copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 12),
-        switch (result.engineType) {
-          EngineType.projectile3d => _ProjectileLab(
-                params: result.projectileParams!,
+        switch (result.type) {
+          SimulationType.projectile => _ProjectileLab(
+                params: result.projectile!,
                 controller: controller,
               ),
-          EngineType.derivative2d => _DerivativeLab(
-                params: result.derivativeParams!,
+          SimulationType.derivative => _DerivativeLab(
+                params: result.derivative!,
                 controller: controller,
               ),
-          EngineType.polynomial2d => _PolynomialLab(
-                params: result.polynomialParams!,
+          SimulationType.polynomial => _PolynomialLab(
+                params: result.polynomial!,
                 controller: controller,
               ),
         },
@@ -149,22 +149,22 @@ class _DerivativeLab extends StatelessWidget {
           label: 'Evaluation point x',
           unit: '',
           accent: VektorTheme.accent2,
-          value: params.x,
+          value: params.evalX,
           min: -5,
           max: 5,
           step: 0.1,
-          onChanged: (v) => controller.updateDerivativeParams(params.copyWith(x: v)),
+          onChanged: (v) => controller.updateDerivativeParams(params.copyWith(evalX: v)),
         ),
         const SizedBox(height: 14),
         _SliderRow(
           label: 'Secant step h (Δx)',
           unit: '',
           accent: VektorTheme.accent2,
-          value: params.h,
+          value: params.secantH,
           min: 0.01,
           max: 2.5,
           step: 0.01,
-          onChanged: (v) => controller.updateDerivativeParams(params.copyWith(h: v)),
+          onChanged: (v) => controller.updateDerivativeParams(params.copyWith(secantH: v)),
         ),
         const SizedBox(height: 12),
         Text('Slide h → 0 to watch the secant become the tangent',
@@ -197,7 +197,7 @@ class _PolynomialLab extends StatelessWidget {
           min: -5,
           max: 5,
           step: 0.5,
-          onChanged: (v) => controller.updatePolynomialParams(params.copyWith(a: v)),
+          onChanged: (v) => controller.updatePolynomialParams(_setCoeff(params, 3, v)),
         ),
         const SizedBox(height: 14),
         _SliderRow(
@@ -208,7 +208,7 @@ class _PolynomialLab extends StatelessWidget {
           min: -5,
           max: 5,
           step: 0.5,
-          onChanged: (v) => controller.updatePolynomialParams(params.copyWith(b: v)),
+          onChanged: (v) => controller.updatePolynomialParams(_setCoeff(params, 2, v)),
         ),
         const SizedBox(height: 14),
         _SliderRow(
@@ -219,7 +219,7 @@ class _PolynomialLab extends StatelessWidget {
           min: -5,
           max: 5,
           step: 0.5,
-          onChanged: (v) => controller.updatePolynomialParams(params.copyWith(c: v)),
+          onChanged: (v) => controller.updatePolynomialParams(_setCoeff(params, 1, v)),
         ),
         const SizedBox(height: 14),
         _SliderRow(
@@ -230,7 +230,7 @@ class _PolynomialLab extends StatelessWidget {
           min: -5,
           max: 5,
           step: 0.5,
-          onChanged: (v) => controller.updatePolynomialParams(params.copyWith(d: v)),
+          onChanged: (v) => controller.updatePolynomialParams(_setCoeff(params, 0, v)),
         ),
       ],
     );
@@ -290,4 +290,13 @@ class _SliderRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Rebuilds a [PolynomialParams] with coeffs[index] set to [value],
+/// growing the coefficient list if needed.
+PolynomialParams _setCoeff(PolynomialParams p, int index, double value) {
+  final c = List<double>.from(p.coeffs);
+  while (c.length <= index) c.add(0.0);
+  c[index] = value;
+  return p.copyWith(coeffs: c);
 }

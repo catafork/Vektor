@@ -7,6 +7,9 @@ import '../models/vektor_models.dart';
 import 'fallback_parser.dart';
 
 class EdgeLlmService {
+  EdgeLlmService._internal();
+  static final EdgeLlmService instance = EdgeLlmService._internal();
+
   bool _isModelReady = false;
   InferenceModel? _model;
 
@@ -14,7 +17,7 @@ class EdgeLlmService {
   String get statusLabel =>
       _isModelReady ? 'On-Device 1B Ready' : 'Offline Rule Engine';
 
-  Future<void> initModel({String? localModelPath}) async {
+  Future<void> initialize({String? localModelPath}) async {
     _isModelReady = false;
     _model = null;
     if (localModelPath == null) return;

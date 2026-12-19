@@ -259,23 +259,24 @@ class _ActiveStateState extends State<_ActiveState> {
     final stageHeight = (size.height * 0.38).clamp(0.0, stageWidth * 11 / 16);
 
     // Interactive canvas stage (~38% of screen, AspectRatio ~16:11).
-    Widget canvas;
-    switch (result.engineType) {
-      case EngineType.projectile3d:
-        canvas = Projectile3DCanvas(params: result.projectileParams!);
+    Widget canvas = const SizedBox.shrink();
+    switch (result.type) {
+      case SimulationType.projectile:
+        canvas = Projectile3DCanvas(params: result.projectile!);
         break;
-      case EngineType.derivative2d:
+      case SimulationType.derivative:
         canvas = Math2DCanvas(
-          derivativeParams: result.derivativeParams,
-          // Wire onEvalXChanged straight to the controller's live updater.
+          type: SimulationType.derivative,
+          derivative: result.derivative!,
           onEvalXChanged: (x) => widget.controller.updateDerivativeParams(
-            result.derivativeParams!.copyWith(x: x),
+            result.derivative!.copyWith(evalX: x),
           ),
         );
         break;
-      case EngineType.polynomial2d:
+      case SimulationType.polynomial:
         canvas = Math2DCanvas(
-          polynomialParams: result.polynomialParams,
+          type: SimulationType.polynomial,
+          polynomial: result.polynomial!,
           onEvalXChanged: (_) {},
         );
         break;
