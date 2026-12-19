@@ -183,7 +183,7 @@ async def _ollama(prompt: str, image_path: str | None) -> RouterOutput:
 # Offline mock (deterministic fallback)
 # ---------------------------------------------------------------------------
 
-DEFAULT_PARAMS = {"v0": 40.0, "angle_deg": 45.0, "height": 12.0, "gravity": 9.81}
+DEFAULT_PARAMS = {"v0": 40.0, "angle_deg": 45.0, "height": 0.0, "gravity": 9.81}
 
 _PHYSICS_KEYWORDS = [
     "projectile", "ball", "thrown", "throw", "gravity", "velocity", "cliff",
@@ -192,8 +192,10 @@ _PHYSICS_KEYWORDS = [
 ]
 
 _TWO_D_KEYWORDS = [
-    "binary search tree", "bst", "neural network", "bar chart", "graph", "plot",
-    "quadratic", "function", "circuit", "motor", "synchronous", "pid", "cpu",
+    "binary search tree", "bst", "insert", "tree", "node",
+    "neural", "nn", "forward", "relu", "sigmoid", "perceptron", "layer", "network", "ml",
+    "derivative", "tangent", "slope", "function", "plot", "f(x)", "x^2", "x^3", "x²", "x³",
+    "bar chart", "graph", "quadratic", "circuit", "motor", "synchronous", "pid", "cpu",
     "pipeline", "transformer", "attention", "kv cache", "sort", "stack", "queue",
     "graph traversal", "phasor", "power triangle", "waveform",
 ]
@@ -359,33 +361,275 @@ def _2d_menu(scene_slug: str, params: dict) -> tuple[str, dict, list[str]]:
     return title, storyboard, steps
 
 
+def _format_poly(a: float, b: float, c: float, d: float) -> str:
+    terms: list[str] = []
+    for coef, sym in ((a, "x³"), (b, "x²"), (c, "x"), (d, "")):
+        if abs(coef) < 1e-6:
+            continue
+        sign = "-" if coef < 0 else "+"
+        mag = abs(coef)
+        coef_str = "" if (sym and abs(mag - 1.0) < 1e-6) else f"{mag:g}"
+        term = f"{coef_str}{sym}"
+        if not terms:
+            terms.append(f"-{term}" if sign == "-" else term)
+        else:
+            terms.append(f" {sign} {term}")
+    return "".join(terms) if terms else "0"
+
+
+def _parse_function_2d(prompt: str) -> tuple[dict, dict, list[str]]:
+    norm = prompt.replace("²", "^2").replace("³", "^3").replace("−", "-")
+    x0 = 3.0
+    m_x0 = re.search(r"(?:at\s+x|x0?)\s*=\s*(-?\d+(?:\.\d+)?)", norm, re.I)
+    if m_x0:
+        x0 = float(m_x0.group(1))
+
+    a, b, c, d = 0.0, 1.0, -4.0, 3.0
+    m_expr = re.search(
+        r"(?:f\(x\)|y)\s*=\s*([+-]?\s*[\dxX\^\*\s\+\-\.]+?)(?=\s+(?:at|where|for|when)\b|[.,;=]|$)",
+        norm,
+        re.I,
+    )
+    if m_expr:
+        expr = m_expr.group(1)
+        expr = re.sub(r"\s+", "", expr)
+        # Split into signed terms
+        raw_terms = re.findall(r"[+-]?[^+-]+", expr)
+        if raw_terms:
+            pa = pb = pc = pd = 0.0
+            matched_any = False
+            for t in raw_terms:
+                if "x^3" in t:
+                    coef = t.replace("x^3", "").replace("*", "")
+                    pa += float(f"{coef}1" if coef in ("", "+", "-") else coef)
+                    matched_any = True
+                elif "x^2" in t:
+                    coef = t.replace("x^2", "").replace("*", "")
+                    pb += float(f"{coef}1" if coef in ("", "+", "-") else coef)
+                    matched_any = True
+                elif "x" in t:
+                    coef = t.replace("x", "").replace("*", "")
+                    pc += float(f"{coef}1" if coef in ("", "+", "-") else coef)
+                    matched_any = True
+                else:
+                    try:
+                        pd += float(t)
+                        matched_any = True
+                    except ValueError:
+                        pass
+            if matched_any:
+                a, b, c, d = pa, pb, pc, pd
+
+    y0 = ((a * x0 + b) * x0 + c) * x0 + d
+    slope = (3.0 * a * x0 + 2.0 * b) * x0 + c
+    intercept = y0 - slope * x0
+    poly_str = _format_poly(a, b, c, d)
+    deriv_str = _format_poly(0.0, 3.0 * a, 2.0 * b, c)
+    tan_sign = "+" if intercept >= 0 else "-"
+    tan_str = f"y = {slope:g}x {tan_sign} {abs(intercept):g}" if abs(intercept) > 1e-6 else f"y = {slope:g}x"
+
+    params = {"scene": "function_2d", "a": a, "b": b, "c": c, "d": d, "x0": x0}
+    storyboard = {
+        "title": f"Derivative of f(x) = {poly_str}",
+        "scene": "function_2d",
+        "scenes": [_scene("function_plot", {"expression": poly_str, "title": f"f(x) = {poly_str}", "x_label": "x", "y_label": "y"})],
+    }
+    steps = [
+        f"Function: f(x) = {poly_str}",
+        f"Derivative: f'(x) = {deriv_str}",
+        f"Evaluate at x₀ = {x0:g}: f({x0:g}) = {y0:g}, slope m = f'({x0:g}) = {slope:g}",
+        f"Tangent line: {tan_str}",
+    ]
+    return params, storyboard, steps
+
+
+def _parse_bst_insert(prompt: str) -> tuple[dict, dict, list[str]]:
+    raw_nums = [int(n) for n in re.findall(r"-?\d+", prompt)]
+    seen: set[int] = set()
+    values: list[int] = []
+    for n in raw_nums:
+        if n not in seen:
+            seen.add(n)
+            values.append(n)
+        if len(values) == 10:
+            break
+    if len(values) < 3:
+        values = [50, 30, 70, 20, 40, 60, 80]
+
+    # Simulate exact BST insertion
+    tree: dict = {}
+    steps: list[str] = []
+    total_cmp = 0
+
+    def insert_val(val: int) -> tuple[str, int]:
+        nonlocal total_cmp
+        if not tree:
+            tree["val"] = val
+            tree["left"] = None
+            tree["right"] = None
+            return f"Insert {val} as root", 1
+        cur = tree
+        path_desc: list[str] = []
+        depth = 1
+        while True:
+            total_cmp += 1
+            depth += 1
+            if val < cur["val"]:
+                path_desc.append(f"{val} < {cur['val']} (left)")
+                if cur["left"] is None:
+                    cur["left"] = {"val": val, "left": None, "right": None}
+                    break
+                cur = cur["left"]
+            else:
+                path_desc.append(f"{val} > {cur['val']} (right)")
+                if cur["right"] is None:
+                    cur["right"] = {"val": val, "left": None, "right": None}
+                    break
+                cur = cur["right"]
+        return f"Insert {val}: " + " → ".join(path_desc), depth
+
+    max_height = 0
+    for v in values:
+        desc, depth = insert_val(v)
+        max_height = max(max_height, depth)
+        steps.append(desc)
+
+    inorder: list[int] = []
+    def traverse(node: dict | None) -> None:
+        if not node:
+            return
+        traverse(node["left"])
+        inorder.append(node["val"])
+        traverse(node["right"])
+    traverse(tree)
+    steps.append(f"In-order traversal (sorted, {total_cmp} comparisons, height {max_height}): {', '.join(map(str, inorder))}")
+
+    params = {"scene": "bst_insert", "values": values}
+    storyboard = {
+        "title": "Binary Search Tree Insertion",
+        "scene": "bst_insert",
+        "scenes": [_scene("binary_search_tree", {"values": values, "traversal": "inorder"})],
+    }
+    return params, storyboard, steps
+
+
+def _parse_nn_forward(prompt: str) -> tuple[dict, dict, list[str]]:
+    p = prompt.lower()
+    arch = [2, 3, 1]
+    m_arch = re.search(r"\b(\d+(?:-\d+){1,3})\b", p)
+    if m_arch:
+        parsed_arch = [max(1, min(4, int(x))) for x in m_arch.group(1).split("-")]
+        if len(parsed_arch) >= 2:
+            arch = parsed_arch
+
+    inputs = [0.8, 0.4]
+    m_in = re.search(r"\[([^\]]+)\]", p)
+    if m_in:
+        nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", m_in.group(1))]
+        if nums:
+            inputs = nums
+    while len(inputs) < arch[0]:
+        inputs.append(0.5)
+    inputs = inputs[:arch[0]]
+
+    activation = "sigmoid" if "sigmoid" in p else "relu"
+
+    # Deterministic forward pass matching render_2d.py
+    def weight(layer_idx: int, i: int, j: int) -> float:
+        raw = ((layer_idx + 1) * 7 + (i + 1) * 5 - (j + 1) * 3) % 11
+        val = (raw - 4) * 0.18
+        return 0.45 if abs(val) < 0.1 else round(val, 2)
+
+    def bias(layer_idx: int, j: int) -> float:
+        return round(0.15 * ((j % 2) * 2 - 1) + 0.1, 2)
+
+    def act_fn(z: float) -> float:
+        if activation == "sigmoid":
+            return 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, z))))
+        return max(0.0, z)
+
+    layers: list[list[float]] = [list(inputs)]
+    z_layers: list[list[float]] = []
+    for l_idx in range(len(arch) - 1):
+        prev = layers[-1]
+        zs: list[float] = []
+        acts: list[float] = []
+        for j in range(arch[l_idx + 1]):
+            z = sum(prev[i] * weight(l_idx, i, j) for i in range(arch[l_idx])) + bias(l_idx, j)
+            zs.append(round(z, 4))
+            acts.append(round(act_fn(z), 4))
+        z_layers.append(zs)
+        layers.append(acts)
+
+    arch_str = "-".join(str(x) for x in arch)
+    act_label = "Sigmoid" if activation == "sigmoid" else "ReLU"
+    steps = [
+        f"Input vector x = [{', '.join(f'{v:.2f}' for v in inputs)}] (architecture {arch_str}, {act_label})",
+        f"Hidden pre-activations z¹ = W¹x + b¹ = [{', '.join(f'{v:.3f}' for v in z_layers[0])}]",
+        f"Hidden activations a¹ = {act_label}(z¹) = [{', '.join(f'{v:.3f}' for v in layers[1])}]",
+        f"Output prediction y = [{', '.join(f'{v:.4f}' for v in layers[-1])}]",
+    ]
+
+    params = {
+        "scene": "nn_forward",
+        "arch": arch,
+        "inputs": inputs,
+        "activation": activation,
+    }
+    storyboard = {
+        "title": f"Neural Network Forward Pass ({arch_str})",
+        "scene": "nn_forward",
+        "scenes": [_scene("neural_network", {"layers": arch, "forward_pass": True})],
+    }
+    return params, storyboard, steps
+
+
 def _classify_2d(prompt_lower: str) -> str | None:
     """Return a 2D scene slug if the prompt matches a known 2D topic, else None."""
     kw_map = {
-        "binary search tree": "binary_search_tree",
-        "bst": "binary_search_tree",
-        "neural network": "neural_network",
+        "binary search tree": "bst_insert",
+        "bst": "bst_insert",
+        "insert": "bst_insert",
+        "tree": "bst_insert",
+        "node": "bst_insert",
+        "neural": "nn_forward",
+        "nn": "nn_forward",
+        "forward": "nn_forward",
+        "relu": "nn_forward",
+        "sigmoid": "nn_forward",
+        "perceptron": "nn_forward",
+        "layer": "nn_forward",
+        "network": "nn_forward",
+        "ml": "nn_forward",
+        "derivative": "function_2d",
+        "tangent": "function_2d",
+        "slope": "function_2d",
+        "function": "function_2d",
+        "f(x)": "function_2d",
+        "x^2": "function_2d",
+        "x^3": "function_2d",
+        "x²": "function_2d",
+        "x³": "function_2d",
+        "quadratic": "function_2d",
+        "plot": "function_2d",
         "bar chart": "bar_chart",
-        "quadratic": "function_plot",
-        "function": "function_plot",
         "circuit": "circuit",
         "motor": "synchronous_motor",
         "synchronous": "synchronous_motor",
         "pid": "pid_response",
         "cpu": "cpu_pipeline",
         "pipeline": "cpu_pipeline",
-        "transformer": "neural_network",
-        "attention": "neural_network",
-        "kv cache": "neural_network",
-        "sort": "binary_search_tree",
-        "stack": "binary_search_tree",
-        "queue": "binary_search_tree",
-        "graph traversal": "binary_search_tree",
+        "transformer": "nn_forward",
+        "attention": "nn_forward",
+        "kv cache": "nn_forward",
+        "sort": "bst_insert",
+        "stack": "bst_insert",
+        "queue": "bst_insert",
+        "graph traversal": "bst_insert",
         "phasor": "circuit",
         "power triangle": "circuit",
         "waveform": "circuit",
         "graph": "bar_chart",
-        "plot": "function_plot",
     }
     for kw in _TWO_D_KEYWORDS:
         if kw in prompt_lower:
@@ -395,10 +639,41 @@ def _classify_2d(prompt_lower: str) -> str | None:
 
 def offline_mock(prompt: str) -> RouterOutput:
     """Deterministic regex/keyword extractor (fallback)."""
-    p = prompt.lower()
+    clean_prompt = re.sub(r"^Category:\s*[^.]+\.\s*", "", prompt.strip(), flags=re.I)
+    p = clean_prompt.lower()
 
     is_physics = any(kw in p for kw in _PHYSICS_KEYWORDS)
     scene_slug = _classify_2d(p)
+
+    if scene_slug == "function_2d" and not is_physics:
+        params, storyboard, steps = _parse_function_2d(clean_prompt)
+        return RouterOutput(
+            engine="2d_math",
+            scene="function_2d",
+            params=params,
+            steps=steps,
+            storyboard=storyboard,
+        )
+
+    if scene_slug == "bst_insert":
+        params, storyboard, steps = _parse_bst_insert(clean_prompt)
+        return RouterOutput(
+            engine="2d_math",
+            scene="bst_insert",
+            params=params,
+            steps=steps,
+            storyboard=storyboard,
+        )
+
+    if scene_slug == "nn_forward":
+        params, storyboard, steps = _parse_nn_forward(clean_prompt)
+        return RouterOutput(
+            engine="2d_math",
+            scene="nn_forward",
+            params=params,
+            steps=steps,
+            storyboard=storyboard,
+        )
 
     if scene_slug and not is_physics:
         params: dict = {}
@@ -421,18 +696,43 @@ def offline_mock(prompt: str) -> RouterOutput:
 
     # --- 3D physics (default) ---
     params = dict(DEFAULT_PARAMS)
-    m = re.search(r"(\d+(?:\.\d+)?)\s*m/?s", p)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*m/?s\b(?!\s*(?:\^2|²|2))", p)
     if m:
         params["v0"] = float(m.group(1))
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:deg|degrees?)", p)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:deg|degrees?|°)", p)
     if m:
         params["angle_deg"] = float(m.group(1))
-    m = re.search(r"(\d+(?:\.\d+)?)\s*m\b(?!/?\s*s)", p)
-    if m:
-        params["height"] = float(m.group(1))
-    m = re.search(r"gravity\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)", p)
+
+    # Height: default 0.0 (ground launch). Only set non-zero if an initial
+    # elevation is explicitly stated and not overridden by "from the ground".
+    if "from the ground" in p or "ground level" in p:
+        params["height"] = 0.0
+    else:
+        m = re.search(
+            r"(?:from\s+(?:a|an|the)\s+)?(\d+(?:\.\d+)?)\s*m\b(?:\s*(?:high|tall))?\s*(?:cliff|tower|ledge|building|platform|roof|bridge|balcony)",
+            p,
+        ) or re.search(
+            r"(?:initial\s+height|launch\s+height|starting\s+height|elevation|h0|y0)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)\s*m?\b",
+            p,
+        ) or re.search(
+            r"(?<!max\s)(?<!maximum\s)(?<!apex\s)(\d+(?:\.\d+)?)\s*m\b(?!/?\s*s)",
+            p,
+        )
+        if m:
+            params["height"] = float(m.group(1))
+
+    # Gravity: explicit g=..., acceleration m/s^2, or planet name.
+    m = re.search(r"\b(?:gravity|g)\s*(?:of|=|:|is)?\s*(\d+(?:\.\d+)?)", p)
+    if not m:
+        m = re.search(r"(\d+(?:\.\d+)?)\s*m\s*/\s*s\s*(?:\^2|²|2)", p)
     if m:
         params["gravity"] = float(m.group(1))
+    elif re.search(r"\bmoon\b", p):
+        params["gravity"] = 1.62
+    elif re.search(r"\bmars\b", p):
+        params["gravity"] = 3.71
+    elif re.search(r"\bjupiter\b", p):
+        params["gravity"] = 24.79
 
     v0 = params["v0"]
     angle = params["angle_deg"]

@@ -107,11 +107,29 @@ def main(argv: list[str] | None = None) -> int:
         job = json.load(f)
 
     mode = job.get("mode", "storyboard")
+    scene_name = str(job.get("scene") or (job.get("storyboard") or {}).get("scene") or "")
+    scene_params = dict(job.get("params") or {})
     seconds = float(job.get("seconds", DEFAULT_SECONDS))
     quality = str(job.get("quality", DEFAULT_QUALITY))
     workers = int(job.get("workers", DEFAULT_WORKERS))
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Fast deterministic 2D renderers (Pillow + FFmpeg)
+    if scene_name in ("function_2d", "function_plot", "bst_insert", "nn_forward"):
+        cli_dir = str(Path(__file__).resolve().parent)
+        if cli_dir not in sys.path:
+            sys.path.insert(0, cli_dir)
+        from render_2d import render_bst_insert, render_function_2d, render_nn_forward
+
+        if scene_name in ("function_2d", "function_plot"):
+            render_function_2d(scene_params, output_path)
+        elif scene_name == "bst_insert":
+            render_bst_insert(scene_params, output_path)
+        else:
+            render_nn_forward(scene_params, output_path)
+        print(f"2D render complete ({scene_name}) -> {output_path}")
+        return 0
 
     if mode == "topic":
         topic = job.get("topic")

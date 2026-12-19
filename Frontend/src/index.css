@@ -11,16 +11,17 @@
   --border-strong: #D3D6DC;
   --text: #171717;
   --text-muted: #626A75;
-  --accent: #0D9488;
-  --accent-hover: #0F766E;
+  --accent: #2F5D4D;
+  --accent-hover: #244A3D;
   --accent-ink: #FFFFFF;
-  --accent-text: #0F766E;
-  --warn: #0F766E;
-  --warn-text: #0F766E;
+  --accent-tint: #B8D5C8;
+  --accent-text: #2F5D4D;
+  --warn: #2F5D4D;
+  --warn-text: #2F5D4D;
   --danger: #B42318;
   --success: #187443;
-  --accent-action: #0F766E;
-  --accent-action-hover: #115E59;
+  --accent-action: var(--accent);
+  --accent-action-hover: var(--accent-hover);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -46,16 +47,17 @@
   --border-strong: #4B515B;
   --text: #F3F4F6;
   --text-muted: #B4BAC4;
-  --accent: #14B8A6;
-  --accent-hover: #2DD4BF;
-  --accent-ink: #042F2E;
-  --accent-text: #2DD4BF;
-  --warn: #2DD4BF;
-  --warn-text: #2DD4BF;
+  --accent: #B8D5C8;
+  --accent-hover: #CBE2D7;
+  --accent-ink: #0B1713;
+  --accent-tint: rgba(184, 213, 200, 0.12);
+  --accent-text: #B8D5C8;
+  --warn: #B8D5C8;
+  --warn-text: #B8D5C8;
   --danger: #FDA4AF;
   --success: #4ADE80;
-  --accent-action: #14B8A6;
-  --accent-action-hover: #2DD4BF;
+  --accent-action: var(--accent);
+  --accent-action-hover: var(--accent-hover);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,16 +70,17 @@
     --border-strong: #4B515B;
     --text: #F3F4F6;
     --text-muted: #B4BAC4;
-    --accent: #14B8A6;
-    --accent-hover: #2DD4BF;
-    --accent-ink: #042F2E;
-    --accent-text: #2DD4BF;
-    --warn: #2DD4BF;
-    --warn-text: #2DD4BF;
+    --accent: #B8D5C8;
+    --accent-hover: #CBE2D7;
+    --accent-ink: #0B1713;
+    --accent-tint: rgba(184, 213, 200, 0.12);
+    --accent-text: #B8D5C8;
+    --warn: #B8D5C8;
+    --warn-text: #B8D5C8;
     --danger: #FDA4AF;
     --success: #4ADE80;
-    --accent-action: #14B8A6;
-    --accent-action-hover: #2DD4BF;
+    --accent-action: var(--accent);
+    --accent-action-hover: var(--accent-hover);
   }
 }
 
@@ -127,7 +130,7 @@
 
   ::selection {
     color: var(--text);
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface-elevated));
+    background: var(--accent-tint);
   }
 
   :focus-visible {
@@ -982,9 +985,9 @@
   }
 
   .details-tabs [role="tab"][aria-selected="true"] {
-    border-color: var(--border);
-    background: var(--surface);
-    color: var(--text);
+    border-color: var(--accent);
+    background: var(--accent-tint);
+    color: var(--accent-text);
     font-weight: 600;
   }
 
@@ -1149,7 +1152,7 @@
 
   .dock-layout-card[aria-pressed="true"] {
     border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+    background: var(--accent-tint);
   }
 
   .dock-layout-preview {
@@ -1171,7 +1174,7 @@
   }
 
   .dock-preview-prompt {
-    fill: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    fill: var(--accent-tint);
   }
 
   .dock-preview-nav {
@@ -1210,9 +1213,9 @@
   .dock-layout-active {
     justify-self: start;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    background: var(--accent);
     padding: 2px 7px;
-    color: var(--accent-text);
+    color: var(--accent-ink);
     font-size: 10px;
     font-weight: 600;
   }
@@ -1275,7 +1278,7 @@
 
   .appearance-option.is-selected {
     border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+    background: var(--accent-tint);
   }
 
   .settings-note {

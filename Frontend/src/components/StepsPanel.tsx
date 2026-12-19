@@ -48,7 +48,7 @@ export default function StepsPanel({ job }: StepsPanelProps) {
                 {index + 1}
               </span>
               <p className="min-w-0 pt-0.5 text-sm leading-6 text-text [overflow-wrap:anywhere]">
-                {step}
+                {step.replace(/^\s*\d+\.\s*/, "")}
               </p>
             </li>
           ))}

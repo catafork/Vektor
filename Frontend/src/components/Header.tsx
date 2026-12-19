@@ -3,6 +3,7 @@ import { History, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
 import type { HistoryEntry } from "@/types/api";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
 import VektorLogo from "@/img/VektorLogo.png";
+import VektorLogoDark from "@/img/VektorLogoDark.png";
 
 type Theme = "light" | "dark";
 
@@ -34,8 +35,12 @@ export default function Header({
   return (
     <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
       <div className="header-inner flex h-full flex-nowrap items-center justify-between gap-3 px-4">
-        <div className="brand-lockup flex min-w-0 items-center gap-3">
-          <img src={VektorLogo} alt="Vektor" className="brand-logo" />
+        <div className="brand-lockup flex min-w-0 items-center gap-2.5">
+          <img
+            src={theme === "dark" ? VektorLogoDark : VektorLogo}
+            alt="Vektor"
+            className="brand-logo"
+          />
         </div>
 
         <nav className="app-header-actions flex min-w-0 shrink-0 flex-nowrap items-center gap-1" aria-label="Application">

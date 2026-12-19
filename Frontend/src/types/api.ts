@@ -25,7 +25,7 @@ export interface GenerateResponse {
 export interface RenderRequest {
   engine: Engine;
   scene: string;
-  params: Record<string, number | string | boolean | null>;
+  params: Record<string, JsonValue>;
   storyboard: Record<string, unknown> | null;
 }
 
