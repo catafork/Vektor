@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.local
+*.tsbuildinfo
+*.log
+.vite/
+.idea/
+*.swp
+*.swo
+.DS_Store
