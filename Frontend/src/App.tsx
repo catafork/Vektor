@@ -128,15 +128,6 @@ export default function App() {
     [],
   );
 
-  const handleSubmit = useCallback(
-    async (fields: { prompt?: string; image?: File | null }) => {
-      setActiveJob(null);
-      setPreservedSteps([]);
-      await submit(fields);
-    },
-    [submit],
-  );
-
   const handleRender = useCallback(
     async (body: Parameters<typeof render>[0]) => {
       setActiveJob(null);
