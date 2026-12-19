@@ -36,6 +36,15 @@ export default function App() {
     loadHistory();
   }, [loadHistory]);
 
+  const handleSubmit = useCallback(
+    (fields: Parameters<typeof submit>[0]) => {
+      setActiveJob(null);
+      setPreservedSteps([]);
+      return submit(fields);
+    },
+    [submit],
+  );
+
   const displayJob = activeJob ?? job;
   const fullVideoUrl = useMemo(() => resolveVideoUrl(displayJob?.video_url ?? null), [displayJob]);
 
@@ -80,7 +89,7 @@ export default function App() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-4 xl:col-span-3 min-w-0">
             <PromptComposer
-              submit={submit}
+              submit={handleSubmit}
               status={status}
               error={error}
               clearError={clearError}

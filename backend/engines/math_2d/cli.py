@@ -36,12 +36,14 @@ from pathlib import Path
 import imageio_ffmpeg
 
 # Ensure the manimater repo root (where manimate/ lives) is importable.
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+# The Manimater package lives in the sibling manimater directory.
+_REPO_ROOT = Path(__file__).resolve().parent / "manimater"
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from manimate.preview import render
 from manimate.storyboard import validate, MIN_SCENE_S, MAX_SCENE_S
+from function_plot_renderer import render_function_plot
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 DEFAULT_SECONDS = 5.0
@@ -161,13 +163,21 @@ def main(argv: list[str] | None = None) -> int:
                 duration = max(MIN_SCENE_S, min(MAX_SCENE_S, seconds))
 
                 print(f"[{i}/{len(scenes)}] Rendering {scene.component} ({duration:.1f}s) ...")
-                rendered_video = render(
-                    name=scene.component,
-                    params=scene.params,
-                    seconds=duration,
-                    quality=quality,
-                    out=scene_dir,
-                )
+                if scene.component == "function_plot":
+                    rendered_video = render_function_plot(
+                        params=scene.params,
+                        seconds=duration,
+                        quality=quality,
+                        out=scene_dir,
+                    )
+                else:
+                    rendered_video = render(
+                        name=scene.component,
+                        params=scene.params,
+                        seconds=duration,
+                        quality=quality,
+                        out=scene_dir,
+                    )
                 video = tmp_path / f"scene_{i:03d}.mp4"
                 shutil.copyfile(rendered_video, video)
                 rendered.append(video)
