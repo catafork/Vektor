@@ -6,6 +6,7 @@ import 'state/vektor_controller.dart';
 import 'screens/workbench_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const VektorApp());
 }
 
