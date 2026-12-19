@@ -5,11 +5,11 @@ import 'package:vektor/engines/projectile_3d_canvas.dart';
 import 'package:vektor/main.dart';
 import 'package:vektor/widgets/header_bar.dart';
 
-const _kPresetLabels = <String>[
-  'Grade 11 Textbook',
-  'Cliff Launch',
-  'Derivative',
-  'Polynomial',
+const _kTopicLabels = <String>[
+  'Ball Throw',
+  'Cliff Jump',
+  'Tangent Slope',
+  'Curve & Roots',
 ];
 
 void main() {
@@ -23,37 +23,35 @@ void main() {
       };
 
       try {
-        // Pump the real app at a narrow phone size (360 x 800 dp).
         await tester.binding.setSurfaceSize(const Size(360, 800));
         await tester.pumpWidget(const VektorApp());
         await tester.pump();
         await tester.pumpAndSettle();
 
-        // Surface any Flutter/layout errors caught during pump BEFORE querying rects.
         if (exceptions.isNotEmpty) {
           fail('Flutter/layout errors during pump:\n${exceptions.join("\n")}');
         }
 
-        // Header bar present and compact at the top.
         expect(find.byType(HeaderBar), findsOneWidget);
+        expect(find.text('Vektor'), findsOneWidget);
+        expect(find.text('Offline'), findsOneWidget);
 
-        // Empty state: hero + 4 one-tap demo preset chips.
-        expect(find.text('Workbench'), findsOneWidget);
-        for (final label in _kPresetLabels) {
-          expect(find.text(label), findsOneWidget);
+        expect(find.text('Scan or type a problem'), findsOneWidget);
+        expect(find.text('Scan Photo'), findsOneWidget);
+        expect(find.text('Gallery'), findsOneWidget);
+
+        for (final label in _kTopicLabels) {
+          final tile = find.text(label).first;
+          expect(tile, findsOneWidget);
+          await tester.ensureVisible(tile);
+          await tester.pumpAndSettle();
+          final rect = tester.getRect(tile);
+          expect(rect.width, greaterThan(0), reason: '$label has zero width');
+          expect(rect.height, greaterThan(0), reason: '$label has zero height');
+          expect(rect.top, greaterThanOrEqualTo(0), reason: '$label above screen');
+          expect(rect.bottom, lessThanOrEqualTo(800), reason: '$label below screen');
         }
 
-        // All 4 chips exist with non-zero size inside y: 0..800.
-        for (final label in _kPresetLabels) {
-          final chip = find.text(label).first;
-          final rect = tester.getRect(chip);
-          expect(rect.width, greaterThan(0), reason: '$label chip has zero width');
-          expect(rect.height, greaterThan(0), reason: '$label chip has zero height');
-          expect(rect.top, greaterThanOrEqualTo(0), reason: '$label chip above screen');
-          expect(rect.bottom, lessThanOrEqualTo(800), reason: '$label chip below screen');
-        }
-
-        // PromptComposer (TextField + camera/gallery/send) near the bottom.
         final textField = find.byType(TextField).first;
         expect(textField, findsOneWidget);
         final tfRect = tester.getRect(textField);
@@ -62,20 +60,18 @@ void main() {
         expect(tfRect.top, greaterThan(600), reason: 'TextField not near bottom');
         expect(tfRect.bottom, lessThanOrEqualTo(800), reason: 'TextField below screen');
 
-        expect(find.text('SEND'), findsOneWidget);
-        expect(find.byIcon(Icons.camera_alt), findsOneWidget);
-        expect(find.byIcon(Icons.photo_library), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+        expect(find.byIcon(Icons.camera_alt_outlined), findsOneWidget);
       } finally {
         FlutterError.onError = originalOnError;
       }
 
-      // No layout / overflow exceptions on the empty state.
       expect(exceptions, isEmpty, reason: exceptions.join('\n'));
     },
   );
 
   testWidgets(
-    'tapping Grade 11 Textbook preset renders Projectile3DCanvas with zero exceptions',
+    'tapping Ball Throw preset renders Projectile3DCanvas with zero exceptions',
     (tester) async {
       final exceptions = <String>[];
       final originalOnError = FlutterError.onError;
@@ -88,14 +84,11 @@ void main() {
         await tester.pumpWidget(const VektorApp());
         await tester.pump();
 
-        // Empty state present before tapping.
-        expect(find.text('Workbench'), findsOneWidget);
+        expect(find.text('Scan or type a problem'), findsOneWidget);
 
-        // Tap the first demo chip (Grade 11 Projectile).
-        await tester.tap(find.text('Grade 11 Textbook').first);
+        await tester.tap(find.text('Ball Throw').first);
         await tester.pumpAndSettle();
 
-        // Active state: Projectile3DCanvas renders with non-trivial height.
         final canvas = find.byType(Projectile3DCanvas).first;
         expect(canvas, findsOneWidget);
         final canvasRect = tester.getRect(canvas);
@@ -105,20 +98,59 @@ void main() {
         expect(canvasRect.top, greaterThanOrEqualTo(0));
         expect(canvasRect.bottom, lessThanOrEqualTo(800));
 
-        // Metrics strip labels render.
-        expect(
-          find.byWidgetPredicate((widget) {
-            return widget is Text && (widget.data ?? '').startsWith('Angle');
-          }),
-          findsOneWidget,
-        );
-        expect(
-          find.byWidgetPredicate((widget) {
-            return widget is Text && (widget.data ?? '').startsWith('Range');
-          }),
-          findsOneWidget,
-        );
+        expect(find.text('ANGLE'), findsOneWidget);
+        expect(find.text('RANGE'), findsOneWidget);
+
+        // Switch to Step-by-Step tab and verify zero layout errors.
+        await tester.tap(find.text('Step-by-Step'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 1'), findsOneWidget);
+
+        // Tap Home icon to return to empty state.
+        await tester.tap(find.byIcon(Icons.home_outlined));
+        await tester.pumpAndSettle();
+        expect(find.text('Scan or type a problem'), findsOneWidget);
       } finally {
+        FlutterError.onError = originalOnError;
+      }
+
+      expect(exceptions, isEmpty, reason: exceptions.join('\n'));
+    },
+  );
+
+  testWidgets(
+    '412x915 layout, tap targets >= 44px, and keyboard-open active state have zero overflows',
+    (tester) async {
+      final exceptions = <String>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = (FlutterErrorDetails details) {
+        exceptions.add(details.toString());
+      };
+
+      try {
+        await tester.binding.setSurfaceSize(const Size(412, 915));
+        await tester.pumpWidget(const VektorApp());
+        await tester.pumpAndSettle();
+
+        final historyBtn = tester.getSize(find.byTooltip('History'));
+        expect(historyBtn.width, greaterThanOrEqualTo(44));
+        expect(historyBtn.height, greaterThanOrEqualTo(44));
+
+        final cameraBtn = tester.getSize(find.byTooltip('Camera'));
+        expect(cameraBtn.width, greaterThanOrEqualTo(44));
+        expect(cameraBtn.height, greaterThanOrEqualTo(44));
+
+        await tester.tap(find.text('Ball Throw').first);
+        await tester.pumpAndSettle();
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3.0);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Projectile3DCanvas), findsOneWidget);
+        expect(find.text('Adjust Values'), findsOneWidget);
+        expect(find.text('Step-by-Step'), findsOneWidget);
+      } finally {
+        tester.view.resetViewInsets();
         FlutterError.onError = originalOnError;
       }
 

@@ -20,7 +20,7 @@ class VektorApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Vektor',
         debugShowCheckedModeBanner: false,
-        theme: VektorTheme.darkTheme(),
+        theme: VektorTheme.lightTheme(),
         home: const WorkbenchScreen(),
       ),
     );

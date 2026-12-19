@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../models/vektor_models.dart';
 
-const Color kBg = Color(0xFF0D1017);
-const Color kBorder = Color(0xFF1F242D);
-const Color kGridMinor = Color(0xFF1A202C);
-const Color kGridAxis = Color(0xFF2A3242);
-const Color kCurve = Color(0xFFF59E0B);
+const Color kBg = Color(0xFF0B0C0F);
+const Color kBorder = Color(0xFF22252E);
+const Color kGridMinor = Color(0xFF171A21);
+const Color kGridAxis = Color(0xFF2A2F3A);
+const Color kCurve = Color(0xFFFF6B2C);
 const Color kSecondary = Color(0xFF3B82F6);
 const Color kHighlight = Color(0xFF10B981);
-const Color kText = Color(0xFFF3F4F6);
-const Color kTextMuted = Color(0xFF9CA3AF);
-const Color kCard = Color(0xD9111318);
+const Color kText = Color(0xFFF4F5F7);
+const Color kTextMuted = Color(0xFF8A8F9E);
+const Color kCard = Color(0xD914161B);
 
 class Projectile3DCanvas extends StatefulWidget {
   final ProjectileParams params;
@@ -517,7 +517,7 @@ class _ProjectilePainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [kCurve, Color(0xFF78350F)],
+        colors: [kCurve, Color(0xFF9A3412)],
       ).createShader(trailRect)
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke
@@ -538,10 +538,10 @@ class _ProjectilePainter extends CustomPainter {
           center: Alignment.topLeft,
           radius: 0.65,
           colors: [
-            const Color(0xFFFBBF24),
+            const Color(0xFFFF9E73),
             kCurve,
-            const Color(0xFF78350F),
-            const Color(0xFF451A03),
+            const Color(0xFF9A3412),
+            const Color(0xFF431407),
           ],
         ).createShader(sphereRect)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1);

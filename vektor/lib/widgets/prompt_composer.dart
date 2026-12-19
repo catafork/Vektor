@@ -1,12 +1,11 @@
-library prompt_composer;
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../state/vektor_controller.dart';
 import '../theme/vektor_theme.dart';
 
-/// Bottom pinned bar: text input + Camera + Gallery + Send.
+/// Flat bottom question bar with #F4F4F5 input, camera icon, and #141414 Send button.
 class PromptComposerBar extends StatefulWidget {
   final VektorController controller;
 
@@ -16,78 +15,215 @@ class PromptComposerBar extends StatefulWidget {
   State<PromptComposerBar> createState() => _PromptComposerBarState();
 }
 
-class _PromptComposerBarState extends State<PromptComposerBar> {
+class _PromptComposerBarState extends State<PromptComposerBar>
+    with SingleTickerProviderStateMixin {
   final _text = TextEditingController();
+  late final AnimationController _pulse;
+  bool _hasText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(_onTextChanged);
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    if (widget.controller.isProcessing) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PromptComposerBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    if (widget.controller.isProcessing) {
+      if (!_pulse.isAnimating) {
+        _pulse.repeat(reverse: true);
+      }
+    } else if (_pulse.isAnimating) {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  void _onTextChanged() {
+    final next = _text.text.trim().isNotEmpty;
+    if (next != _hasText) {
+      setState(() => _hasText = next);
+    }
+  }
 
   @override
   void dispose() {
+    _text.removeListener(_onTextChanged);
     _text.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.of(context).viewPadding.bottom;
-    return SafeArea(
-      top: false,
-      child: Container(
+    final isProcessing = widget.controller.isProcessing;
+    _syncPulse();
+
+    return Container(
+      decoration: const BoxDecoration(
         color: VektorTheme.background,
-        padding: EdgeInsets.fromLTRB(16, 10, 16, 8 + bottom),
-        child: Row(
-          children: [
-            _iconButton(Icons.camera_alt, VektorTheme.accent1,
-                () => widget.controller.submitImage(ImageSource.camera)),
-            const SizedBox(width: 8),
-            _iconButton(Icons.photo_library, VektorTheme.accent2,
-                () => widget.controller.submitImage(ImageSource.gallery)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _text,
-                style: VektorTheme.bodyText(),
-                maxLines: null,
-                textInputAction: TextInputAction.send,
-                decoration: const InputDecoration(
-                  hintText: 'Ask a physics or math problem…',
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
+        border: Border(top: BorderSide(color: VektorTheme.border, width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+          child: Row(
+            children: [
+              IconButton(
+                icon: Icon(
+                  Icons.camera_alt_outlined,
+                  color: isProcessing
+                      ? VektorTheme.secondaryText.withValues(alpha: 0.4)
+                      : VektorTheme.primaryText,
+                  size: 21,
                 ),
-                onSubmitted: (_) => _send(),
+                tooltip: 'Camera',
+                onPressed: isProcessing
+                    ? null
+                    : () {
+                        HapticFeedback.lightImpact();
+                        widget.controller.submitImage(ImageSource.camera);
+                      },
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                padding: EdgeInsets.zero,
               ),
-            ),
-            const SizedBox(width: 10),
-            // NOTE: the global theme gives ElevatedButton minimumSize
-            // Size(double.infinity, 44), which would make this bare button in
-            // a Row demand w=Infinity and crash Scaffold.body layout. Override
-            // it to Size.zero so the button shrink-wraps to its content.
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(minimumSize: Size.zero),
-              onPressed: _send,
-              child: const Text('SEND'),
-            ),
-          ],
+              const SizedBox(width: 4),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: VektorTheme.surfaceMuted,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: TextField(
+                    controller: _text,
+                    enabled: !isProcessing,
+                    style: VektorTheme.bodyText(size: 15),
+                    maxLines: 3,
+                    minLines: 1,
+                    textInputAction: TextInputAction.send,
+                    cursorColor: VektorTheme.vermilion,
+                    decoration: InputDecoration(
+                      hintText: isProcessing
+                          ? widget.controller.statusMessage
+                          : 'Type a math or physics problem...',
+                      hintStyle: VektorTheme.mutedText(
+                        size: 14,
+                        color: isProcessing
+                            ? VektorTheme.vermilion
+                            : VektorTheme.secondaryText,
+                      ),
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onSubmitted: (_) => _send(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              _SendButton(
+                enabled: _hasText && !isProcessing,
+                isProcessing: isProcessing,
+                pulse: _pulse,
+                onPressed: _send,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  IconButton _iconButton(IconData icon, Color color, VoidCallback onPressed) {
-    return IconButton(
-      icon: Icon(icon, color: color, size: 20),
-      onPressed: onPressed,
-      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        backgroundColor: VektorTheme.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  void _send() {
+    if (widget.controller.isProcessing) return;
+    final value = _text.text;
+    if (value.trim().isEmpty) return;
+    HapticFeedback.lightImpact();
+    widget.controller.submitText(value);
+    _text.clear();
+  }
+}
+
+class _SendButton extends StatelessWidget {
+  final bool enabled;
+  final bool isProcessing;
+  final Animation<double> pulse;
+  final VoidCallback onPressed;
+
+  const _SendButton({
+    required this.enabled,
+    required this.isProcessing,
+    required this.pulse,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: isProcessing ? 'Processing' : 'Send',
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: enabled ? onPressed : null,
+          child: Center(
+            child: AnimatedBuilder(
+              animation: pulse,
+              builder: (context, child) {
+                final bg = isProcessing
+                    ? VektorTheme.vermilion.withValues(alpha: 0.65 + 0.35 * pulse.value)
+                    : enabled
+                        ? VektorTheme.primaryText
+                        : VektorTheme.primaryText.withValues(alpha: 0.25);
+                return Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: child,
+                );
+              },
+              child: isProcessing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.arrow_upward,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+            ),
+          ),
+        ),
       ),
     );
-  }
-
-  void _send() {
-    widget.controller.submitText(_text.text);
-    _text.clear();
   }
 }

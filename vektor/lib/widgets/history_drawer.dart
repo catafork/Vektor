@@ -1,13 +1,11 @@
-library history_drawer;
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/vektor_models.dart';
 import '../state/vektor_controller.dart';
 import '../theme/vektor_theme.dart';
 
-/// Slide-out history drawer: color-coded engine pill, title, timestamp.
-/// Tap any item to load it immediately into the workbench.
+/// Warm Paper side drawer with white cards, colored topic dots, and clear titles.
 class HistoryDrawer extends StatelessWidget {
   final VektorController controller;
 
@@ -15,23 +13,63 @@ class HistoryDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final items = controller.history;
     return Drawer(
-      child: Container(
-        color: VektorTheme.surface,
+      backgroundColor: VektorTheme.background,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      child: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _DrawerHeader(count: controller.history.length),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+              child: Row(
+                children: [
+                  const Text(
+                    'Recent',
+                    style: TextStyle(
+                      color: VektorTheme.primaryText,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${items.length}',
+                    style: VektorTheme.mutedText(size: 14, weight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
             Expanded(
-              child: controller.history.isEmpty
+              child: items.isEmpty
                   ? Center(
-                      child: Text('No past runs yet', style: VektorTheme.mutedText()),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'Your solved problems will appear here.',
+                          style: VektorTheme.mutedText(size: 14),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     )
-                  : ListView.builder(
-                      itemCount: controller.history.length,
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      itemCount: items.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: 10),
                       itemBuilder: (context, index) {
-                        final item = controller.history[index];
-                        return _HistoryItem(item: item, controller: controller);
-                      }),
+                        return _HistoryCard(
+                          item: items[index],
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            controller.loadFromHistory(items[index]);
+                            Navigator.of(context).pop();
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -40,90 +78,81 @@ class HistoryDrawer extends StatelessWidget {
   }
 }
 
-class _DrawerHeader extends StatelessWidget {
-  final int count;
-
-  const _DrawerHeader({required this.count});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-      child: Row(
-        children: [
-          Text('History',
-              style: VektorTheme.bodyText(size: 17).copyWith(fontWeight: FontWeight.w600)),
-          const Spacer(),
-          Text('$count runs', style: VektorTheme.mutedText(size: 11)),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryItem extends StatelessWidget {
+class _HistoryCard extends StatelessWidget {
   final SolutionResult item;
-  final VektorController controller;
+  final VoidCallback onTap;
 
-  const _HistoryItem({required this.item, required this.controller});
+  const _HistoryCard({required this.item, required this.onTap});
 
-  String _monogram(String label) {
-    switch (label) {
-      case '3D Physics':
-        return '3D';
-      case '2D Derivative':
-        return '2D';
-      case '2D Polynomial':
-        return '2D';
-      default:
-        return '?';
-    }
+  String _relativeTimestamp(DateTime time) {
+    final diff = DateTime.now().difference(time);
+    if (diff.inSeconds < 60) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${time.month}/${time.day}';
   }
-
-  String _timestamp(DateTime time) {
-    return '${_monthAbbrev(time.month)} ${time.day}, ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-  }
-
-  String _monthAbbrev(int m) => const ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m];
 
   @override
   Widget build(BuildContext context) {
-    final engineLabel = item.engineLabel;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
-      leading: CircleAvatar(
-        radius: 10,
-        backgroundColor: VektorTheme.engineColor(engineLabel),
-        child: Text(
-          _monogram(engineLabel),
-          style: VektorTheme.monoText(size: 9, color: VektorTheme.background, weight: FontWeight.bold),
+    final dotColor = VektorTheme.engineColor(item.engineLabel);
+    return Material(
+      color: VektorTheme.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: VektorTheme.border),
+            boxShadow: const [VektorTheme.cardShadow],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      style: VektorTheme.bodyText(
+                        size: 15,
+                        weight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${item.engineLabel} · ${_relativeTimestamp(item.timestamp)}',
+                      style: VektorTheme.mutedText(size: 14),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right,
+                color: VektorTheme.secondaryText,
+                size: 20,
+              ),
+            ],
+          ),
         ),
       ),
-      title: Text(
-        item.title,
-        style: VektorTheme.bodyText(size: 13.5, color: VektorTheme.primaryText),
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 2),
-          Text(
-            item.rawInput,
-            style: VektorTheme.monoText(size: 11, color: VektorTheme.secondaryText),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            _timestamp(item.timestamp),
-            style: VektorTheme.mutedText(size: 10),
-          ),
-        ],
-      ),
-      onTap: () {
-        controller.loadFromHistory(item);
-        Navigator.of(context).pop();
-      },
     );
   }
 }
