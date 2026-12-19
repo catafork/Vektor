@@ -35,7 +35,7 @@ class VektorController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   /// Mirrored from EdgeLlmService for the header status pill
-  /// ('Offline 1B AI' / 'Offline Engine').
+  /// ('Gemma 4 E2B Ready' / 'Offline Rule Engine').
   String get engineStatusLabel => EdgeLlmService.instance.statusLabel;
 
   static const String _historyKey = 'vektor_history';
@@ -44,7 +44,7 @@ class VektorController extends ChangeNotifier {
   Future<void> initialize() async {
     await _loadHistory();
     _statusMessage = 'Offline Ready • 0 Cloud';
-    // Initialize the 1B edge engine in the background (non-blocking).
+    // Download and initialize Gemma 4 E2B in the background (non-blocking).
     unawaited(
       EdgeLlmService.instance.initialize().then((_) {
         _statusMessage = 'Offline Ready • 0 Cloud';

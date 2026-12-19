@@ -6,6 +6,7 @@ import 'state/vektor_controller.dart';
 import 'screens/workbench_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const VektorApp());
 }
 
@@ -19,7 +20,7 @@ class VektorApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Vektor',
         debugShowCheckedModeBanner: false,
-        theme: VektorTheme.darkTheme(),
+        theme: VektorTheme.lightTheme(),
         home: const WorkbenchScreen(),
       ),
     );

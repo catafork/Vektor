@@ -1,85 +1,99 @@
-library header_bar;
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../state/vektor_controller.dart';
 import '../theme/vektor_theme.dart';
 
-/// Top workbench bar:
-///   Left:  VEKTOR wordmark + vector arrow icon
-///   Right: Emerald status pill ('Offline 1B AI • 0 Cloud') + history button
-///
-/// The status pill is wrapped in [Flexible] with ellipsis so the wordmark,
-/// pill, and history icon always fit on narrow (~360 dp) phone screens with
-/// zero horizontal overflow.
+/// Flat Swiss-utility top bar (52px):
+///   Left:  Vektor wordmark + quiet 6px green dot & Offline label
+///   Right: Flat IconButtons for Home (when active) and History
 class HeaderBar extends StatelessWidget {
   final VektorController controller;
+  final bool isSimulationActive;
+  final VoidCallback? onResetToEmpty;
 
-  const HeaderBar({super.key, required this.controller});
+  const HeaderBar({
+    super.key,
+    required this.controller,
+    this.isSimulationActive = false,
+    this.onResetToEmpty,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-      color: VektorTheme.background,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Icon(Icons.arrow_outward, color: VektorTheme.accent1, size: 18),
-          const SizedBox(width: 8),
-          // VEKTOR wordmark: ellipsis-guarded so it never pushes the pill off-screen.
-          Expanded(
-            child: Text(
-              'VEKTOR',
-              style: VektorTheme.monoText(
-                size: 17,
-                weight: FontWeight.bold,
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: const BoxDecoration(
+          color: VektorTheme.background,
+          border: Border(
+            bottom: BorderSide(color: VektorTheme.border, width: 1),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Text(
+              'Vektor',
+              style: TextStyle(
                 color: VektorTheme.primaryText,
-              ),
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-            ),
-          ),
-          const SizedBox(width: 10),
-          // Status pill: flexible width so it shrinks instead of overflowing.
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: VektorTheme.accent3.withValues(alpha: 0.10),
-                border: Border.all(color: VektorTheme.accent3.withValues(alpha: 0.35)),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.check_circle, color: VektorTheme.accent3, size: 13),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      '${controller.engineStatusLabel} • 0 Cloud',
-                      style: VektorTheme.monoText(
-                        size: 10,
-                        color: VektorTheme.accent3,
-                        weight: FontWeight.bold,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                  ),
-                ],
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.history, color: VektorTheme.secondaryText, size: 20),
-            onPressed: () => Scaffold.of(context).openEndDrawer(),
-            tooltip: 'History',
-            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-            padding: EdgeInsets.zero,
-          ),
-        ],
+            const SizedBox(width: 10),
+            Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(
+                color: VektorTheme.offlineDot,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+            const Text(
+              'Offline',
+              style: TextStyle(
+                color: VektorTheme.secondaryText,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const Spacer(),
+            if (isSimulationActive)
+              IconButton(
+                icon: const Icon(
+                  Icons.home_outlined,
+                  color: VektorTheme.primaryText,
+                  size: 21,
+                ),
+                tooltip: 'Home',
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  onResetToEmpty?.call();
+                },
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                padding: EdgeInsets.zero,
+              ),
+            IconButton(
+              icon: const Icon(
+                Icons.history,
+                color: VektorTheme.primaryText,
+                size: 21,
+              ),
+              tooltip: 'History',
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                Scaffold.of(context).openEndDrawer();
+              },
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              padding: EdgeInsets.zero,
+            ),
+          ],
+        ),
       ),
     );
   }

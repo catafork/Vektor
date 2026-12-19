@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 import '../models/vektor_models.dart';
 import 'math_eval.dart';
 
-const Color kBg = Color(0xFF0D1017);
-const Color kBorder = Color(0xFF1F242D);
-const Color kGridMinor = Color(0xFF1A202C);
-const Color kGridAxis = Color(0xFF2A3242);
-const Color kCurve = Color(0xFFF59E0B);
+const Color kBg = Color(0xFF0B0C0F);
+const Color kBorder = Color(0xFF22252E);
+const Color kGridMinor = Color(0xFF171A21);
+const Color kGridAxis = Color(0xFF2A2F3A);
+const Color kCurve = Color(0xFFFF6B2C);
 const Color kSecondary = Color(0xFF3B82F6);
 const Color kHighlight = Color(0xFF10B981);
-const Color kText = Color(0xFFF3F4F6);
-const Color kTextMuted = Color(0xFF9CA3AF);
-const Color kCard = Color(0xD9111318);
+const Color kText = Color(0xFFF4F5F7);
+const Color kTextMuted = Color(0xFF8A8F9E);
+const Color kCard = Color(0xD914161B);
 
 String _fmt(double v) {
   if (v.abs() < 1e-9) return '0';
