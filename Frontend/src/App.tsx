@@ -25,7 +25,6 @@ export default function App() {
     error,
     submit,
     render,
-    checkHealth,
     clearError,
     loadHistory,
   } = useSimulationJob();
@@ -35,8 +34,7 @@ export default function App() {
 
   useEffect(() => {
     loadHistory();
-    checkHealth();
-  }, [loadHistory, checkHealth]);
+  }, [loadHistory]);
 
   const displayJob = activeJob ?? job;
   const fullVideoUrl = useMemo(() => resolveVideoUrl(displayJob?.video_url ?? null), [displayJob]);

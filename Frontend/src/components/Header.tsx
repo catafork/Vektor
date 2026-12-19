@@ -15,9 +15,8 @@ interface HeaderProps {
 }
 
 export default function Header({ onHistorySelect }: HeaderProps) {
-  const { isOnline, checkHealth, history, removeHistory } = useSimulationJob();
+  const { isOnline, health, checkHealth, history, removeHistory } = useSimulationJob();
   const [open, setOpen] = useState(false);
-  const [health, _setHealth] = useState<HealthResponse | null>(null);
 
   useEffect(() => {
     checkHealth();
