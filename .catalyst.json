@@ -1,0 +1,5 @@
+ {
+  "team_id": "{{TEAM_ID}}",
+  "install_command": "",
+  "build_command": "",
+  "run_command": ""
