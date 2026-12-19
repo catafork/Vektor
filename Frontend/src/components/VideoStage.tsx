@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Download,
-  Maximize,
-  Pause,
-  Play,
   RefreshCw,
   RotateCcw,
   ZoomIn,
@@ -25,17 +22,12 @@ export default function VideoStage({
   onDownload,
 }: VideoStageProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [zoom, setZoom] = useState(100);
   const [videoError, setVideoError] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
-  const [fullscreenError, setFullscreenError] = useState<string | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const previousUrlRef = useRef<string | null>(null);
   const reportPlaybackFailure = useCallback((error: unknown) => {
-    setIsPlaying(false);
     setPlaybackError(
       error instanceof Error
         ? `Playback could not start: ${error.message}`
@@ -57,12 +49,6 @@ export default function VideoStage({
     video.playbackRate = speed;
   }, [fullVideoUrl, speed, reportPlaybackFailure]);
 
-  useEffect(() => {
-    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === viewportRef.current);
-    document.addEventListener("fullscreenchange", syncFullscreen);
-    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
-  }, []);
-
   const retryVideo = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -70,21 +56,6 @@ export default function VideoStage({
     setPlaybackError(null);
     video.load();
     video.play().catch(reportPlaybackFailure);
-  }, [reportPlaybackFailure]);
-
-  const togglePlayback = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      setPlaybackError(null);
-      try {
-        await video.play();
-      } catch (error: unknown) {
-        reportPlaybackFailure(error);
-      }
-    } else {
-      video.pause();
-    }
   }, [reportPlaybackFailure]);
 
   const resetPlayback = useCallback(async () => {
@@ -99,24 +70,9 @@ export default function VideoStage({
     }
   }, [reportPlaybackFailure]);
 
-  const toggleFullscreen = useCallback(async () => {
-    setFullscreenError(null);
-    try {
-      if (document.fullscreenElement === viewportRef.current) {
-        await document.exitFullscreen();
-      } else {
-        await viewportRef.current?.requestFullscreen();
-      }
-    } catch (error) {
-      setFullscreenError(
-        error instanceof Error ? error.message : "Fullscreen is not available in this browser.",
-      );
-    }
-  }, []);
-
   return (
     <section className="simulation-stage flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Simulation canvas">
-      <div className="simulation-view" ref={viewportRef}>
+      <div className="simulation-view">
         <div className="canvas-toolbar" role="toolbar" aria-label="Simulation canvas controls">
           <div className="zoom-controls" aria-label="Zoom controls">
             <button
@@ -152,39 +108,16 @@ export default function VideoStage({
 
           <div className="playback-controls">
             {fullVideoUrl && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void resetPlayback()}
-                  className="canvas-control"
-                  aria-label="Restart simulation"
-                  title="Restart simulation"
-                >
-                  <RotateCcw size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void togglePlayback()}
-                  className="canvas-control playback-toggle"
-                  aria-label={isPlaying ? "Pause simulation" : "Play simulation"}
-                  title={isPlaying ? "Pause" : "Play"}
-                >
-                  {isPlaying ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
-                </button>
-                <span className={`playback-state ${isPlaying ? "is-playing" : ""}`}>
-                  {isPlaying ? "Playing" : "Paused"}
-                </span>
-              </>
+              <button
+                type="button"
+                onClick={() => void resetPlayback()}
+                className="canvas-control"
+                aria-label="Restart simulation"
+                title="Restart simulation"
+              >
+                <RotateCcw size={15} />
+              </button>
             )}
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              className="canvas-control"
-              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            >
-              <Maximize size={15} />
-            </button>
           </div>
         </div>
 
@@ -203,10 +136,8 @@ export default function VideoStage({
               className="simulation-video"
               style={{ transform: `scale(${zoom / 100})` }}
               onPlay={() => {
-                setIsPlaying(true);
                 setPlaybackError(null);
               }}
-              onPause={() => setIsPlaying(false)}
               onError={() => {
                 setVideoError(true);
                 setPlaybackError(null);
@@ -255,9 +186,6 @@ export default function VideoStage({
             </div>
           )}
 
-          {fullscreenError && (
-            <p className="fullscreen-error" role="alert">{fullscreenError}</p>
-          )}
           {playbackError && !videoError && (
             <p className="playback-error" role="alert">{playbackError}</p>
           )}

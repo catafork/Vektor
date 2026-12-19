@@ -183,7 +183,7 @@ async def _ollama(prompt: str, image_path: str | None) -> RouterOutput:
 # Offline mock (deterministic fallback)
 # ---------------------------------------------------------------------------
 
-DEFAULT_PARAMS = {"v0": 40.0, "angle_deg": 45.0, "height": 12.0, "gravity": 9.81}
+DEFAULT_PARAMS = {"v0": 40.0, "angle_deg": 45.0, "height": 0.0, "gravity": 9.81}
 
 _PHYSICS_KEYWORDS = [
     "projectile", "ball", "thrown", "throw", "gravity", "velocity", "cliff",
@@ -421,18 +421,43 @@ def offline_mock(prompt: str) -> RouterOutput:
 
     # --- 3D physics (default) ---
     params = dict(DEFAULT_PARAMS)
-    m = re.search(r"(\d+(?:\.\d+)?)\s*m/?s", p)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*m/?s\b(?!\s*(?:\^2|²|2))", p)
     if m:
         params["v0"] = float(m.group(1))
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:deg|degrees?)", p)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:deg|degrees?|°)", p)
     if m:
         params["angle_deg"] = float(m.group(1))
-    m = re.search(r"(\d+(?:\.\d+)?)\s*m\b(?!/?\s*s)", p)
-    if m:
-        params["height"] = float(m.group(1))
-    m = re.search(r"gravity\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)", p)
+
+    # Height: default 0.0 (ground launch). Only set non-zero if an initial
+    # elevation is explicitly stated and not overridden by "from the ground".
+    if "from the ground" in p or "ground level" in p:
+        params["height"] = 0.0
+    else:
+        m = re.search(
+            r"(?:from\s+(?:a|an|the)\s+)?(\d+(?:\.\d+)?)\s*m\b(?:\s*(?:high|tall))?\s*(?:cliff|tower|ledge|building|platform|roof|bridge|balcony)",
+            p,
+        ) or re.search(
+            r"(?:initial\s+height|launch\s+height|starting\s+height|elevation|h0|y0)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)\s*m?\b",
+            p,
+        ) or re.search(
+            r"(?<!max\s)(?<!maximum\s)(?<!apex\s)(\d+(?:\.\d+)?)\s*m\b(?!/?\s*s)",
+            p,
+        )
+        if m:
+            params["height"] = float(m.group(1))
+
+    # Gravity: explicit g=..., acceleration m/s^2, or planet name.
+    m = re.search(r"\b(?:gravity|g)\s*(?:of|=|:|is)?\s*(\d+(?:\.\d+)?)", p)
+    if not m:
+        m = re.search(r"(\d+(?:\.\d+)?)\s*m\s*/\s*s\s*(?:\^2|²|2)", p)
     if m:
         params["gravity"] = float(m.group(1))
+    elif re.search(r"\bmoon\b", p):
+        params["gravity"] = 1.62
+    elif re.search(r"\bmars\b", p):
+        params["gravity"] = 3.71
+    elif re.search(r"\bjupiter\b", p):
+        params["gravity"] = 24.79
 
     v0 = params["v0"]
     angle = params["angle_deg"]

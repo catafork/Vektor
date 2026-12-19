@@ -2,7 +2,6 @@ import { useState } from "react";
 import { History, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
 import type { HealthResponse, HistoryEntry } from "@/types/api";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
-import VektorLogo from "@/img/VektorLogo.png";
 
 type Theme = "light" | "dark";
 
@@ -48,8 +47,29 @@ export default function Header({
   return (
     <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
       <div className="header-inner flex h-full flex-nowrap items-center justify-between gap-3 px-4">
-        <div className="brand-lockup flex min-w-0 items-center gap-3">
-          <img src={VektorLogo} alt="Vektor" className="brand-logo" />
+        <div className="brand-lockup flex min-w-0 items-center gap-2.5">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <path
+              d="M4 15L15 4M15 4H7.5M15 4V11.5"
+              stroke={theme === "dark" ? "#FF6B2C" : "#D9480F"}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span
+            className="font-mono text-[15px] font-bold tracking-[0.18em] select-none"
+            style={{ color: theme === "dark" ? "#F4F5F7" : "#141414" }}
+          >
+            VEKTOR
+          </span>
         </div>
 
         <nav className="app-header-actions flex min-w-0 shrink-0 flex-nowrap items-center gap-1" aria-label="Application">
