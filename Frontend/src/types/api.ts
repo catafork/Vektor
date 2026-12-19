@@ -34,6 +34,14 @@ export interface RenderResponse {
   job_id: string;
 }
 
+export interface ExplanationSpec {
+  overview: string;
+  key_formulas: string[];
+  steps: string[];
+  scene_notes: string[];
+  takeaway: string;
+}
+
 export interface Job {
   job_id: string;
   status: JobStatus;
@@ -42,6 +50,8 @@ export interface Job {
   scene: string | null;
   params: Record<string, JsonValue> | null;
   steps: string[];
+  explanation?: ExplanationSpec | null;
+  storyboard?: Record<string, unknown> | null;
   stage: JobStatus;
   video_url: string | null;
   cached: boolean;

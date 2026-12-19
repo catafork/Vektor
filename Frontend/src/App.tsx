@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import Header from "@/components/Header";
 import NavigationRail, { type AppSection } from "@/components/NavigationRail";
@@ -13,7 +12,6 @@ import PromptComposer from "@/components/PromptComposer";
 import SettingsDialog from "@/components/SettingsDialog";
 import VideoStage from "@/components/VideoStage";
 import StepsPanel from "@/components/StepsPanel";
-import WhatIfControls from "@/components/WhatIfControls";
 import StatusBanner from "@/components/StatusBanner";
 import { useSimulationJob } from "@/hooks/useSimulationJob";
 import type { Job } from "@/types/api";
@@ -48,23 +46,18 @@ export default function App() {
     health,
     history,
     submit,
-    render,
     checkHealth,
     clearError,
     loadHistory,
     removeHistory,
   } = useSimulationJob();
   const [isUpdating, setIsUpdating] = useState(false);
-  const [preservedSteps, setPreservedSteps] = useState<string[]>([]);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
-  const [activePanel, setActivePanel] = useState<"controls" | "steps">("controls");
   const [activeSection, setActiveSection] = useState<AppSection>("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
   const editorRef = useRef<HTMLElement | null>(null);
-  const controlsTabRef = useRef<HTMLButtonElement>(null);
-  const stepsTabRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -83,7 +76,6 @@ export default function App() {
   const handleSubmit = useCallback(
     (fields: Parameters<typeof submit>[0]) => {
       setActiveJob(null);
-      setPreservedSteps([]);
       return submit(fields);
     },
     [submit],
@@ -122,18 +114,9 @@ export default function App() {
         elapsed_sec: null,
         error: null,
       });
-      setPreservedSteps(entry.steps);
       setIsUpdating(false);
     },
     [],
-  );
-
-  const handleRender = useCallback(
-    async (body: Parameters<typeof render>[0]) => {
-      setActiveJob(null);
-      await render(body);
-    },
-    [render],
   );
 
   const handleNavigate = useCallback((section: AppSection) => {
@@ -159,22 +142,6 @@ export default function App() {
       mainRef.current?.scrollTo({ top: 0 });
     }
   }, []);
-
-  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-
-    const nextPanel =
-      event.key === "Home"
-        ? "controls"
-        : event.key === "End"
-          ? "steps"
-          : activePanel === "controls"
-            ? "steps"
-            : "controls";
-    setActivePanel(nextPanel);
-    (nextPanel === "controls" ? controlsTabRef : stepsTabRef).current?.focus();
-  };
 
   return (
     <div className="app-shell flex h-[100dvh] min-h-0 min-w-0 flex-col bg-bg text-text">
@@ -226,80 +193,8 @@ export default function App() {
             />
 
             <div className="details-shelf shrink-0 border-t border-border">
-              <div
-                className="details-tabs flex items-stretch gap-5"
-                role="tablist"
-                aria-label="Simulation details"
-                onKeyDown={handlePanelKeyDown}
-              >
-                <button
-                  ref={controlsTabRef}
-                  type="button"
-                  id="controls-tab"
-                  role="tab"
-                  aria-selected={activePanel === "controls"}
-                  aria-controls="controls-panel"
-                  tabIndex={activePanel === "controls" ? 0 : -1}
-                  onClick={() => setActivePanel("controls")}
-                  className={`border-b-2 px-1 text-xs transition-colors focus-visible:outline-offset-[-2px] ${
-                    activePanel === "controls"
-                      ? "border-accent text-text"
-                      : "border-transparent text-muted hover:text-text"
-                  }`}
-                >
-                  What-if controls
-                </button>
-                <button
-                  ref={stepsTabRef}
-                  type="button"
-                  id="steps-tab"
-                  role="tab"
-                  aria-selected={activePanel === "steps"}
-                  aria-controls="steps-panel"
-                  tabIndex={activePanel === "steps" ? 0 : -1}
-                  onClick={() => setActivePanel("steps")}
-                  className={`border-b-2 px-1 text-xs transition-colors focus-visible:outline-offset-[-2px] ${
-                    activePanel === "steps"
-                      ? "border-accent text-text"
-                      : "border-transparent text-muted hover:text-text"
-                  }`}
-                >
-                  Solution steps
-                </button>
-              </div>
-              <div
-                id="controls-panel"
-                role="tabpanel"
-                aria-labelledby="controls-tab"
-                tabIndex={0}
-                hidden={activePanel !== "controls"}
-                className="details-panel"
-              >
-                <WhatIfControls
-                  job={displayJob}
-                  status={status}
-                  render={handleRender}
-                  setPreservedSteps={setPreservedSteps}
-                />
-              </div>
-              <div
-                id="steps-panel"
-                role="tabpanel"
-                aria-labelledby="steps-tab"
-                tabIndex={0}
-                hidden={activePanel !== "steps"}
-                className="details-panel"
-              >
-                <StepsPanel
-                  job={
-                    displayJob
-                      ? {
-                          ...displayJob,
-                          steps: preservedSteps.length ? preservedSteps : displayJob.steps,
-                        }
-                      : null
-                  }
-                />
+              <div className="details-panel">
+                <StepsPanel job={displayJob} />
               </div>
             </div>
           </section>
