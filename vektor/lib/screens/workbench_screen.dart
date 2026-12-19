@@ -17,7 +17,12 @@ import '../widgets/what_if_controls.dart';
 /// Main workbench screen. Open straight into this — no onboarding carousel.
 ///
 /// Layout:
-///   HeaderBar (sticky top) → scrollable stage → pinned PromptComposer (bottom)
+///   HeaderBar (fixed top)
+///   → Expanded scrollable stage:
+///       Empty state: SingleChildScrollView with hero + 4 demo preset chips
+///       Active state: fixed-height canvas stage → metrics strip → segmented
+///                     toggle → Expanded scrollable What-If Lab / StepsPanel
+///   → PromptComposer (pinned bottom)
 class WorkbenchScreen extends StatelessWidget {
   const WorkbenchScreen({super.key});
 
@@ -34,7 +39,14 @@ class WorkbenchScreen extends StatelessWidget {
               children: [
                 HeaderBar(controller: controller),
                 if (controller.isProcessing) _StatusStrip(controller: controller),
-                Expanded(child: _WorkbenchBody(controller: controller)),
+                Expanded(
+                  child: controller.currentResult == null
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          child: _EmptyState(controller: controller),
+                        )
+                      : _ActiveState(controller: controller),
+                ),
                 PromptComposerBar(controller: controller),
               ],
             ),
@@ -69,70 +81,8 @@ class _StatusStrip extends StatelessWidget {
               controller.statusMessage,
               style: VektorTheme.mutedText(size: 12),
               overflow: TextOverflow.ellipsis,
+              maxLines: 1,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Scrollable stage below the sticky header.
-class _WorkbenchBody extends StatelessWidget {
-  final VektorController controller;
-
-  const _WorkbenchBody({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 6),
-          if (controller.errorMessage != null) _ErrorBanner(controller: controller),
-          if (controller.errorMessage != null) const SizedBox(height: 10),
-          if (controller.currentResult == null)
-            _EmptyState(controller: controller)
-          else
-            _ActiveState(controller: controller),
-        ],
-      ),
-    );
-  }
-}
-
-/// Dismissible error banner (no red — keeps the dark workbench palette).
-class _ErrorBanner extends StatelessWidget {
-  final VektorController controller;
-
-  const _ErrorBanner({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: VektorTheme.surface,
-        border: Border.all(color: VektorTheme.accent1.withOpacity(0.45)),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline, color: VektorTheme.accent1, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              controller.errorMessage!,
-              style: VektorTheme.mutedText(size: 13),
-            ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: controller.clearError,
-            child: const Icon(Icons.close, color: VektorTheme.secondaryText, size: 18),
           ),
         ],
       ),
@@ -184,7 +134,11 @@ class _EmptyState extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: _presets
-              .map((e) => _DemoChip(label: e.key, prompt: e.value, onTap: () => controller.submitText(e.value)))
+              .map((e) => _DemoChip(
+                    label: e.key,
+                    prompt: e.value,
+                    onTap: () => controller.submitText(e.value),
+                  ))
               .toList(),
         ),
       ],
@@ -226,10 +180,12 @@ class _DemoChip extends StatelessWidget {
                   letterSpacing: 0.6,
                 )),
             const SizedBox(height: 4),
-            Text(prompt,
-                style: VektorTheme.monoText(size: 11.5),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis),
+            Text(
+              prompt,
+              style: VektorTheme.monoText(size: 11.5),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
@@ -237,8 +193,8 @@ class _DemoChip extends StatelessWidget {
   }
 }
 
-/// Active simulation state: canvas stage, metrics strip, segmented toggle,
-/// What-If Lab / Step-by-Step panels.
+/// Active simulation state: fixed canvas stage, metrics strip, segmented
+/// toggle, scrollable What-If Lab / Step-by-Step panel below.
 class _ActiveState extends StatefulWidget {
   final VektorController controller;
 
@@ -255,11 +211,13 @@ class _ActiveStateState extends State<_ActiveState> {
   Widget build(BuildContext context) {
     final result = widget.controller.currentResult!;
     final size = MediaQuery.of(context).size;
-    final stageWidth = size.width * 0.92;
-    final stageHeight = (size.height * 0.38).clamp(0.0, stageWidth * 11 / 16);
+    final stageHeight = size.height * 0.36;
 
-    // Interactive canvas stage (~38% of screen, AspectRatio ~16:11).
-    Widget canvas = const SizedBox.shrink();
+    // Interactive canvas stage (~36% of screen). Fixed height, NOT inside a
+    // scroll view, so 3D touch-orbit and 2D tangent drag work cleanly.
+    // Wrapped in Row+Expanded to give the canvas tight width constraints so
+    // it fills the stage (the canvas painters fill their tight box).
+    Widget canvas;
     switch (result.type) {
       case SimulationType.projectile:
         canvas = Projectile3DCanvas(params: result.projectile!);
@@ -285,11 +243,16 @@ class _ActiveStateState extends State<_ActiveState> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Center(
-          child: SizedBox(
-            width: stageWidth,
-            height: stageHeight,
-            child: canvas,
+        SizedBox(
+          height: stageHeight,
+          child: Row(
+            children: [
+              Expanded(
+                child: Center(
+                  child: canvas,
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -297,7 +260,15 @@ class _ActiveStateState extends State<_ActiveState> {
         const SizedBox(height: 14),
         _SegmentedTab(active: _tab, onChanged: (i) => setState(() => _tab = i)),
         const SizedBox(height: 12),
-        if (_tab == 0) WhatIfControls(controller: widget.controller) else StepsPanel(controller: widget.controller),
+        // Scrollable controls / steps panel so sliders and long step lists
+        // never clip below the fold.
+        Expanded(
+          child: SingleChildScrollView(
+            child: _tab == 0
+                ? WhatIfControls(controller: widget.controller)
+                : StepsPanel(controller: widget.controller),
+          ),
+        ),
       ],
     );
   }
