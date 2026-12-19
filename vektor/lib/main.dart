@@ -1,19 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'theme/vektor_theme.dart';
+import 'state/vektor_controller.dart';
+import 'screens/workbench_screen.dart';
 
 void main() {
-  runApp(const MainApp());
+  runApp(const VektorApp());
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+class VektorApp extends StatelessWidget {
+  const VektorApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: Text('Hello World!'),
-        ),
+    return ChangeNotifierProvider(
+      create: (_) => VektorController()..initialize(),
+      child: MaterialApp(
+        title: 'Vektor',
+        debugShowCheckedModeBanner: false,
+        theme: VektorTheme.darkTheme(),
+        home: const WorkbenchScreen(),
       ),
     );
   }

@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- CAMERA: required by image_picker to photograph textbook problems for OCR.
+         READ_MEDIA_IMAGES: required to pick images from the gallery on Android 13+. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <application
         android:label="vektor"
         android:name="${applicationName}"

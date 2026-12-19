@@ -6,6 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Vektor needs camera access to photograph textbook problems for OCR.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Vektor needs photo library access to import textbook problem images.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Vektor</string>
 	<key>CFBundleExecutable</key>
