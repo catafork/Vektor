@@ -58,7 +58,12 @@ class _PromptComposerBarState extends State<PromptComposerBar> {
               ),
             ),
             const SizedBox(width: 10),
+            // NOTE: the global theme gives ElevatedButton minimumSize
+            // Size(double.infinity, 44), which would make this bare button in
+            // a Row demand w=Infinity and crash Scaffold.body layout. Override
+            // it to Size.zero so the button shrink-wraps to its content.
             ElevatedButton(
+              style: ElevatedButton.styleFrom(minimumSize: Size.zero),
               onPressed: _send,
               child: const Text('SEND'),
             ),
