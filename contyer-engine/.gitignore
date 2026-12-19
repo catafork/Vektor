@@ -1,0 +1,28 @@
+# Build outputs
+bin/
+obj/
+publish/
+*.binlog
+
+# Rendered media / test artifacts
+*.mp4
+*.mp3
+*.wav
+
+# IDE
+.vs/
+.vscode/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# NuGet
+packages/
+*.nupkg
+
+# User settings
+*.user
+*.suo
