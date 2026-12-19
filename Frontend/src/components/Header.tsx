@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { History, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
-import type { HealthResponse, HistoryEntry } from "@/types/api";
+import type { HistoryEntry } from "@/types/api";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
 import VektorLogo from "@/img/VektorLogo.png";
 
@@ -13,8 +13,6 @@ interface HeaderProps {
   historyOpen: boolean;
   onOpenHistory: () => void;
   onCloseHistory: () => void;
-  isOnline: UseSimulationJobReturn["isOnline"];
-  health: HealthResponse | null;
   checkHealth: UseSimulationJobReturn["checkHealth"];
   history: HistoryEntry[];
   removeHistory: UseSimulationJobReturn["removeHistory"];
@@ -27,23 +25,11 @@ export default function Header({
   historyOpen,
   onOpenHistory,
   onCloseHistory,
-  isOnline,
-  health,
   checkHealth,
   history,
   removeHistory,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const dependencyChecks = health
-    ? [
-        ["dotnet", health.dotnet],
-        ["ffmpeg", health.ffmpeg],
-        ["ffprobe", health.ffprobe],
-        ["contyer_dll", health.contyer_dll],
-        ["manimater_python", health.manimater_python],
-      ] as const
-    : [];
 
   return (
     <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
@@ -53,11 +39,6 @@ export default function Header({
         </div>
 
         <nav className="app-header-actions flex min-w-0 shrink-0 flex-nowrap items-center gap-1" aria-label="Application">
-          <StatusPill
-            online={isOnline}
-            health={health}
-            dependencyChecks={dependencyChecks}
-          />
           <button
             type="button"
             onClick={() => void checkHealth()}
@@ -67,7 +48,7 @@ export default function Header({
           >
             <RefreshCw size={15} strokeWidth={1.8} />
           </button>
-          <ThemeSwitch theme={theme} onThemeChange={onThemeChange} />
+          <ThemeToggle theme={theme} onThemeChange={onThemeChange} />
           <button
             type="button"
             onClick={onOpenHistory}
@@ -80,11 +61,7 @@ export default function Header({
         </nav>
 
         <div className="mobile-header-actions">
-          <StatusPill
-            online={isOnline}
-            health={health}
-            dependencyChecks={dependencyChecks}
-          />
+          <ThemeToggle theme={theme} onThemeChange={onThemeChange} />
           <button
             type="button"
             className="header-action mobile-menu-button"
@@ -108,10 +85,6 @@ export default function Header({
                 <RefreshCw size={15} />
                 Refresh backend
               </button>
-              <div className="quick-menu-theme">
-                <span>Appearance</span>
-                <ThemeSwitch theme={theme} onThemeChange={onThemeChange} />
-              </div>
               <button
                 type="button"
                 className="quick-menu-action"
@@ -143,89 +116,28 @@ export default function Header({
   );
 }
 
-function ThemeSwitch({
+function ThemeToggle({
   theme,
   onThemeChange,
 }: {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
 }) {
-  return (
-    <div className="theme-switch" role="group" aria-label="Color theme">
-      <button
-        type="button"
-        onClick={() => onThemeChange("light")}
-        className={`theme-option ${theme === "light" ? "is-active" : ""}`}
-        aria-label="Use light theme"
-        aria-pressed={theme === "light"}
-        title="Light theme"
-      >
-        <Sun size={14} strokeWidth={1.8} />
-      </button>
-      <button
-        type="button"
-        onClick={() => onThemeChange("dark")}
-        className={`theme-option ${theme === "dark" ? "is-active" : ""}`}
-        aria-label="Use dark theme"
-        aria-pressed={theme === "dark"}
-        title="Dark theme"
-      >
-        <Moon size={14} strokeWidth={1.8} />
-      </button>
-    </div>
-  );
-}
+  const nextTheme = theme === "light" ? "dark" : "light";
 
-function StatusPill({
-  online,
-  health,
-  dependencyChecks,
-}: {
-  online: boolean | null;
-  health: HealthResponse | null;
-  dependencyChecks: readonly (readonly [string, boolean])[];
-}) {
-  if (online === null) {
-    return (
-      <span className="status-indicator status-connecting">
-        <span className="status-dot" aria-hidden="true" />
-        <span className="status-label">CONNECTING</span>
-      </span>
-    );
-  }
-
-  const isHealthy = online && health?.status === "ok";
   return (
-    <details className="group relative">
-      <summary
-        aria-label={isHealthy ? "Backend online" : "Backend offline"}
-        className={`status-indicator cursor-pointer list-none ${
-          isHealthy ? "status-online" : "status-offline"
-        }`}
-      >
-        <span className="status-dot" aria-hidden="true" />
-        <span className="status-label">{isHealthy ? "ONLINE" : "OFFLINE"}</span>
-      </summary>
-      <div className="status-popover absolute right-0 top-full mt-2 w-56 border border-border bg-surface p-3">
-        <p className="mb-2 text-xs font-medium text-text">Backend dependencies</p>
-        {dependencyChecks.length ? (
-          <ul className="space-y-1.5">
-            {dependencyChecks.map(([name, ok]) => (
-              <li key={name} className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-muted">{name}</span>
-                <span className={ok ? "text-success" : "text-danger"}>
-                  {ok ? "Available" : "Missing"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-xs leading-5 text-muted">
-            Could not reach the backend. Start the server and refresh its status.
-          </p>
-        )}
-      </div>
-    </details>
+    <button
+      type="button"
+      onClick={() => onThemeChange(nextTheme)}
+      className="theme-toggle"
+      aria-label="Toggle dark theme"
+      aria-pressed={theme === "dark"}
+      title={`Switch to ${nextTheme} theme`}
+    >
+      {theme === "light"
+        ? <Moon size={15} strokeWidth={1.8} />
+        : <Sun size={15} strokeWidth={1.8} />}
+    </button>
   );
 }
 

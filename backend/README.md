@@ -1,4 +1,4 @@
-# CatalystBackend
+# Vektor Backend
 
 Production-ready, hackathon-resilient FastAPI backend that orchestrates a compiled C# 3D engine
 (`engines/contyer_3d/Contyer.CLI.dll`) and leaves a clean plug-in slot for a 2D Python math engine
@@ -86,7 +86,7 @@ Default: `offline_mock` — test end-to-end with zero external API keys.
 
 ```bash
 git clone <your-repo-url>
-cd CatalystBackend
+cd VektorBackend
 cp .env.example .env   # edit LLM_MODE if you have Ollama
 ```
 
@@ -157,7 +157,7 @@ foreground to see logs.
 
 ```bash
 git add -A
-git commit -m "feat: initial catalyst backend"
+git commit -m "feat: initial vektor backend"
 git remote add origin <your-github-repo-url>
 git push -u origin main
 ```
@@ -178,7 +178,7 @@ Everything in `.gitignore` (`.venv/`, `engines/math_2d/manimater/`, `outputs/`, 
 ## File layout
 
 ```
-CatalystBackend/
+VektorBackend/
 ├── .env.example
 ├── .gitignore
 ├── README.md

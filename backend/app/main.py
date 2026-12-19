@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
     print("[shutdown] cleanup complete")
 
 
-app = FastAPI(title="Catalyst Backend", lifespan=lifespan)
+app = FastAPI(title="Vektor Backend", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

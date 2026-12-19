@@ -11,7 +11,7 @@ from PIL import Image, ImageOps
 from app.config import settings
 from app.schemas import RouterOutput
 
-logger = logging.getLogger("catalyst.router")
+logger = logging.getLogger("vektor.router")
 
 # ---------------------------------------------------------------------------
 # Compact system prompt (~450-600 tokens) for Ollama router.

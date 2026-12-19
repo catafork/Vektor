@@ -1,4 +1,4 @@
-# INIT — CatalystBackend opencode session handoff
+# INIT — Vektor backend session handoff
 
 This file is for a collaborator who picks up this repo in a **fresh opencode session**.
 It tells you exactly what exists, what state it's in, and what to do next.

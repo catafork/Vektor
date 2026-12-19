@@ -16,16 +16,27 @@ import StepsPanel from "@/components/StepsPanel";
 import WhatIfControls from "@/components/WhatIfControls";
 import StatusBanner from "@/components/StatusBanner";
 import { useSimulationJob } from "@/hooks/useSimulationJob";
+import {
+  DEFAULT_DOCK_LAYOUT,
+  isDockLayout,
+  type DockLayout,
+} from "@/types/dock";
 import type { Job } from "@/types/api";
 
 type Theme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "vektor-theme";
+const DOCK_LAYOUT_STORAGE_KEY = "vektor.dock.v1";
 
 function getInitialTheme(): Theme {
   const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
   if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function getInitialDockLayout(): DockLayout {
+  const savedLayout = window.localStorage.getItem(DOCK_LAYOUT_STORAGE_KEY);
+  return isDockLayout(savedLayout) ? savedLayout : DEFAULT_DOCK_LAYOUT;
 }
 
 function resolveVideoUrl(videoUrl: string | null): string | null {
@@ -40,12 +51,11 @@ function resolveVideoUrl(videoUrl: string | null): string | null {
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [dockLayout, setDockLayout] = useState<DockLayout>(getInitialDockLayout);
   const {
     job,
     status,
     error,
-    isOnline,
-    health,
     history,
     submit,
     render,
@@ -61,8 +71,9 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<AppSection>("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [theaterPanel, setTheaterPanel] = useState<"prompt" | "inspector" | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
-  const editorRef = useRef<HTMLElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
   const controlsTabRef = useRef<HTMLButtonElement>(null);
   const stepsTabRef = useRef<HTMLButtonElement>(null);
 
@@ -74,6 +85,10 @@ export default function App() {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", theme === "dark" ? "#14161A" : "#F7F7F8");
   }, [theme]);
+
+  useEffect(() => {
+    window.localStorage.setItem(DOCK_LAYOUT_STORAGE_KEY, dockLayout);
+  }, [dockLayout]);
 
   useEffect(() => {
     loadHistory();
@@ -147,18 +162,35 @@ export default function App() {
       return;
     }
     if (section === "library") {
-      document.getElementById("preset-library")?.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-        block: "nearest",
-      });
+      const focusPrompt = () => {
+        editorRef.current?.scrollTo({ top: 0 });
+        document.getElementById("simulation-prompt")?.focus({ preventScroll: true });
+      };
+      if (dockLayout === "theater-focus" && window.matchMedia("(min-width: 901px)").matches) {
+        setTheaterPanel("prompt");
+        requestAnimationFrame(focusPrompt);
+      } else if (window.matchMedia("(min-width: 901px)").matches) {
+        focusPrompt();
+      } else {
+        document.getElementById("dock-prompt")?.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          block: "start",
+        });
+        document.getElementById("simulation-prompt")?.focus({ preventScroll: true });
+      }
       return;
     }
-    if (window.matchMedia("(min-width: 768px)").matches) {
+    if (dockLayout === "theater-focus" && window.matchMedia("(min-width: 901px)").matches) {
+      setTheaterPanel("prompt");
+      requestAnimationFrame(() => editorRef.current?.scrollTo({ top: 0 }));
+      return;
+    }
+    if (window.matchMedia("(min-width: 901px)").matches) {
       editorRef.current?.scrollTo({ top: 0 });
     } else {
       mainRef.current?.scrollTo({ top: 0 });
     }
-  }, []);
+  }, [dockLayout]);
 
   const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -177,7 +209,10 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell flex h-[100dvh] min-h-0 min-w-0 flex-col bg-bg text-text">
+    <div
+      className="app-shell flex h-[100dvh] min-h-0 min-w-0 flex-col bg-bg text-text"
+      data-dock={dockLayout}
+    >
       <Header
         theme={theme}
         onThemeChange={setTheme}
@@ -185,31 +220,18 @@ export default function App() {
         historyOpen={historyOpen}
         onOpenHistory={() => setHistoryOpen(true)}
         onCloseHistory={() => setHistoryOpen(false)}
-        isOnline={isOnline}
-        health={health}
         checkHealth={checkHealth}
         history={history}
         removeHistory={removeHistory}
       />
 
       <div className="app-content flex min-h-0 min-w-0 flex-1">
-        <NavigationRail active={activeSection} onNavigate={handleNavigate} mode="desktop" />
-
-        <main ref={mainRef} className="app-main min-h-0 min-w-0 flex-1">
-          <aside ref={editorRef} className="problem-panel min-w-0">
-            <PromptComposer
-              submit={handleSubmit}
-              status={status}
-              error={error}
-              clearError={clearError}
-              onShowAllPresets={() => handleNavigate("library")}
-            />
-            <div className="status-banner-slot">
-              <StatusBanner job={displayJob} status={status} />
-            </div>
-          </aside>
-
-          <section className="workspace-column flex min-h-0 min-w-0 flex-col">
+        <main
+          ref={mainRef}
+          className="workspace-layout min-h-0 min-w-0 flex-1"
+          data-theater-panel={theaterPanel ?? "closed"}
+        >
+          <div className="dock-canvas">
             <VideoStage
               job={displayJob}
               fullVideoUrl={fullVideoUrl}
@@ -224,10 +246,30 @@ export default function App() {
                 document.body.removeChild(link);
               }}
             />
+          </div>
 
-            <div className="details-shelf shrink-0 border-t border-border">
+          <section className="dock-prompt" id="dock-prompt" aria-label="New simulation">
+            <div ref={editorRef} className="command-scroll-area">
+              <PromptComposer
+                submit={handleSubmit}
+                status={status}
+                error={error}
+                clearError={clearError}
+              />
+              <div className="status-banner-slot">
+                <StatusBanner job={displayJob} status={status} />
+              </div>
+            </div>
+          </section>
+
+          <section
+            className="dock-inspector"
+            id="dock-inspector"
+            aria-label="Simulation inspector"
+          >
+            <div className="details-shelf">
               <div
-                className="details-tabs flex items-stretch gap-5"
+                className="details-tabs"
                 role="tablist"
                 aria-label="Simulation details"
                 onKeyDown={handlePanelKeyDown}
@@ -241,11 +283,6 @@ export default function App() {
                   aria-controls="controls-panel"
                   tabIndex={activePanel === "controls" ? 0 : -1}
                   onClick={() => setActivePanel("controls")}
-                  className={`border-b-2 px-1 text-xs transition-colors focus-visible:outline-offset-[-2px] ${
-                    activePanel === "controls"
-                      ? "border-accent text-text"
-                      : "border-transparent text-muted hover:text-text"
-                  }`}
                 >
                   What-if controls
                 </button>
@@ -258,11 +295,6 @@ export default function App() {
                   aria-controls="steps-panel"
                   tabIndex={activePanel === "steps" ? 0 : -1}
                   onClick={() => setActivePanel("steps")}
-                  className={`border-b-2 px-1 text-xs transition-colors focus-visible:outline-offset-[-2px] ${
-                    activePanel === "steps"
-                      ? "border-accent text-text"
-                      : "border-transparent text-muted hover:text-text"
-                  }`}
                 >
                   Solution steps
                 </button>
@@ -303,15 +335,40 @@ export default function App() {
               </div>
             </div>
           </section>
+
+          <NavigationRail active={activeSection} onNavigate={handleNavigate} />
+          <div className="theater-dock-bar" role="group" aria-label="Theater tools">
+            <button
+              type="button"
+              className="theater-dock-toggle"
+              aria-controls="dock-prompt"
+              aria-expanded={theaterPanel === "prompt"}
+              onClick={() => setTheaterPanel(theaterPanel === "prompt" ? null : "prompt")}
+            >
+              New simulation
+            </button>
+            <button
+              type="button"
+              className="theater-dock-toggle"
+              aria-controls="dock-inspector"
+              aria-expanded={theaterPanel === "inspector"}
+              onClick={() => setTheaterPanel(theaterPanel === "inspector" ? null : "inspector")}
+            >
+              Inspector
+            </button>
+          </div>
         </main>
       </div>
-
-      <NavigationRail active={activeSection} onNavigate={handleNavigate} mode="mobile" />
 
       {settingsOpen && (
         <SettingsDialog
           theme={theme}
           onThemeChange={setTheme}
+          dockLayout={dockLayout}
+          onDockLayoutChange={(layout) => {
+            setDockLayout(layout);
+            setTheaterPanel(null);
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}

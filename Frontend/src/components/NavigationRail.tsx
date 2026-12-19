@@ -5,7 +5,6 @@ export type AppSection = "home" | "library" | "history" | "settings";
 interface NavigationRailProps {
   active: AppSection;
   onNavigate: (section: AppSection) => void;
-  mode: "desktop" | "mobile";
 }
 
 const ITEMS = [
@@ -15,11 +14,11 @@ const ITEMS = [
   { id: "settings", label: "Settings", icon: Settings },
 ] as const;
 
-export default function NavigationRail({ active, onNavigate, mode }: NavigationRailProps) {
+export default function NavigationRail({ active, onNavigate }: NavigationRailProps) {
   return (
     <nav
-      className={mode === "desktop" ? "navigation-rail" : "mobile-bottom-nav"}
-      aria-label={mode === "desktop" ? "Main navigation" : "Mobile navigation"}
+      className="workspace-nav"
+      aria-label="Workspace navigation"
     >
       {ITEMS.map(({ id, label, icon: Icon }) => (
         <button
@@ -30,7 +29,7 @@ export default function NavigationRail({ active, onNavigate, mode }: NavigationR
           aria-current={active === id ? "page" : undefined}
           aria-label={label}
         >
-          <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+          <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
           <span>{label}</span>
         </button>
       ))}

@@ -64,30 +64,3 @@ export interface HistoryEntry {
   video_url: string | null;
   created_at: number;
 }
-
-export const DEMO_PRESETS: { label: string; prompt: string; scene: string; engine: Engine }[] = [
-  {
-    label: "A ball is launched at 28 m/s at 45° from a 12m cliff",
-    prompt: "A ball is launched at 28 m/s at 45° from a 12m cliff",
-    scene: "projectile_motion",
-    engine: "3d_contyer",
-  },
-  {
-    label: "Plot y = sin(x) and explain amplitude and period",
-    prompt: "Plot y = sin(x) and explain amplitude and period",
-    scene: "function_plot",
-    engine: "2d_math",
-  },
-  {
-    label: "Visualize inserting [8, 3, 10, 1, 6, 14] into a Binary Search Tree",
-    prompt: "Visualize inserting [8, 3, 10, 1, 6, 14] into a Binary Search Tree",
-    scene: "bst_insert",
-    engine: "2d_math",
-  },
-  {
-    label: "Explain a 3-5-4-2 Neural Network forward pass",
-    prompt: "Explain a 3-5-4-2 Neural Network forward pass",
-    scene: "nn_forward",
-    engine: "2d_math",
-  },
-];
