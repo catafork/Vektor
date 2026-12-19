@@ -47,26 +47,65 @@ export default function WhatIfControls({
   setPreservedSteps,
 }: WhatIfControlsProps) {
   const isProjectile = job?.engine === "3d_contyer" && job.scene === "projectile_motion";
+  const isFunction2d = job?.engine === "2d_math" && (job.scene === "function_2d" || job.scene === "function_plot");
+  const isBst = job?.engine === "2d_math" && job.scene === "bst_insert";
+  const isNn = job?.engine === "2d_math" && job.scene === "nn_forward";
   const isBusy = status === "submitting" || status === "polling";
-  const paramsRef = useRef({ v0: 28, angle_deg: 45, height: 12, gravity: 9.81 });
+  const paramsRef = useRef({ v0: 28, angle_deg: 45, height: 0, gravity: 9.8 });
   const [gravity, setGravity] = useState(paramsRef.current.gravity);
   const [v0, setV0] = useState(paramsRef.current.v0);
   const [angle, setAngle] = useState(paramsRef.current.angle_deg);
   const [height, setHeight] = useState(paramsRef.current.height);
 
+  // 2D Function state
+  const [fnX0, setFnX0] = useState(3.0);
+  const [fnA, setFnA] = useState(0.0);
+  const [fnB, setFnB] = useState(1.0);
+  const [fnC, setFnC] = useState(-4.0);
+  const [fnD, setFnD] = useState(3.0);
+
+  // 2D BST state
+  const [bstText, setBstText] = useState("50, 30, 70, 20, 40, 60, 80");
+  const [bstInsertVal, setBstInsertVal] = useState("");
+
+  // 2D NN state
+  const [nnX1, setNnX1] = useState(0.8);
+  const [nnX2, setNnX2] = useState(0.4);
+  const [nnAct, setNnAct] = useState<"relu" | "sigmoid">("relu");
+  const [nnArch, setNnArch] = useState<number[]>([2, 3, 1]);
+
   const initFromJob = useCallback(() => {
     if (!job?.params) return;
-    const next = {
-      v0: Number(job.params.v0 ?? 28),
-      angle_deg: Number(job.params.angle_deg ?? 45),
-      height: Number(job.params.height ?? 12),
-      gravity: Number(job.params.gravity ?? 9.81),
-    };
-    paramsRef.current = next;
-    setV0(next.v0);
-    setAngle(next.angle_deg);
-    setHeight(next.height);
-    setGravity(next.gravity);
+    if (job.scene === "projectile_motion") {
+      const next = {
+        v0: Number(job.params.v0 ?? 28),
+        angle_deg: Number(job.params.angle_deg ?? 45),
+        height: Number(job.params.height ?? 0),
+        gravity: Number(job.params.gravity ?? 9.8),
+      };
+      paramsRef.current = next;
+      setV0(next.v0);
+      setAngle(next.angle_deg);
+      setHeight(next.height);
+      setGravity(next.gravity);
+    } else if (job.scene === "function_2d" || job.scene === "function_plot") {
+      setFnX0(Number(job.params.x0 ?? 3.0));
+      setFnA(Number(job.params.a ?? 0.0));
+      setFnB(Number(job.params.b ?? 1.0));
+      setFnC(Number(job.params.c ?? -4.0));
+      setFnD(Number(job.params.d ?? 3.0));
+    } else if (job.scene === "bst_insert" && Array.isArray(job.params.values)) {
+      setBstText(job.params.values.map((v) => Number(v)).join(", "));
+    } else if (job.scene === "nn_forward") {
+      if (Array.isArray(job.params.inputs)) {
+        setNnX1(Number(job.params.inputs[0] ?? 0.8));
+        setNnX2(Number(job.params.inputs[1] ?? 0.4));
+      }
+      if (Array.isArray(job.params.arch)) {
+        setNnArch(job.params.arch.map((v) => Number(v)));
+      }
+      setNnAct(job.params.activation === "sigmoid" ? "sigmoid" : "relu");
+    }
   }, [job]);
 
   useEffect(() => {
@@ -259,6 +298,222 @@ export default function WhatIfControls({
             </div>
           ))}
         </dl>
+      </section>
+    );
+  }
+
+  if (isFunction2d) {
+    return (
+      <section className="space-y-4" aria-labelledby="what-if-heading">
+        <div className="what-if-heading">
+          <div>
+            <h2 id="what-if-heading" className="text-sm font-semibold text-text">
+              What-if controls
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Adjust f(x) = ax³ + bx² + cx + d and evaluation point x₀.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-primary run-simulation-button"
+            disabled={isBusy}
+            onClick={() =>
+              void render({
+                engine: "2d_math",
+                scene: "function_2d",
+                params: { scene: "function_2d", a: fnA, b: fnB, c: fnC, d: fnD, x0: fnX0 },
+                storyboard: null,
+              })
+            }
+          >
+            {isBusy ? (
+              <>
+                <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                Rendering
+              </>
+            ) : (
+              <>
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                Run
+              </>
+            )}
+          </button>
+        </div>
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+          <Slider label="Evaluation point x0" unit="" value={fnX0} min={-5} max={5} step={0.1} onChange={setFnX0} />
+          <Slider label="Coeff b (x²)" unit="" value={fnB} min={-5} max={5} step={0.5} onChange={setFnB} />
+          <Slider label="Coeff c (x)" unit="" value={fnC} min={-5} max={5} step={0.5} onChange={setFnC} />
+          <Slider label="Constant d" unit="" value={fnD} min={-5} max={5} step={0.5} onChange={setFnD} />
+        </div>
+      </section>
+    );
+  }
+
+  if (isBst) {
+    const parseValues = (raw: string) => {
+      const nums = raw
+        .split(",")
+        .map((s) => Number.parseInt(s.trim(), 10))
+        .filter((n) => Number.isFinite(n));
+      return Array.from(new Set(nums)).slice(0, 10);
+    };
+    const runBst = (vals: number[]) => {
+      if (vals.length === 0 || isBusy) return;
+      void render({
+        engine: "2d_math",
+        scene: "bst_insert",
+        params: { scene: "bst_insert", values: vals },
+        storyboard: null,
+      });
+    };
+    return (
+      <section className="space-y-4" aria-labelledby="what-if-heading">
+        <div className="what-if-heading">
+          <div>
+            <h2 id="what-if-heading" className="text-sm font-semibold text-text">
+              What-if controls
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Edit comma-separated integers or insert a new value.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-primary run-simulation-button"
+            disabled={isBusy}
+            onClick={() => runBst(parseValues(bstText))}
+          >
+            {isBusy ? (
+              <>
+                <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                Rendering
+              </>
+            ) : (
+              <>
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                Run
+              </>
+            )}
+          </button>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="bst-values" className="text-xs font-medium text-text">
+              Node sequence (3–10 integers)
+            </label>
+            <input
+              id="bst-values"
+              type="text"
+              value={bstText}
+              onChange={(e) => setBstText(e.target.value)}
+              className="input mt-1 font-mono text-xs"
+              disabled={isBusy}
+            />
+          </div>
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <label htmlFor="bst-insert-val" className="text-xs font-medium text-text">
+                Insert value
+              </label>
+              <input
+                id="bst-insert-val"
+                type="number"
+                value={bstInsertVal}
+                onChange={(e) => setBstInsertVal(e.target.value)}
+                placeholder="e.g. 45"
+                className="input mt-1 font-mono text-xs"
+                disabled={isBusy}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={isBusy || !bstInsertVal.trim()}
+              onClick={() => {
+                const n = Number.parseInt(bstInsertVal.trim(), 10);
+                if (!Number.isFinite(n)) return;
+                const next = Array.from(new Set([...parseValues(bstText), n])).slice(0, 10);
+                setBstText(next.join(", "));
+                setBstInsertVal("");
+                runBst(next);
+              }}
+              className="secondary-button h-9 px-3 text-xs"
+            >
+              Insert value
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (isNn) {
+    return (
+      <section className="space-y-4" aria-labelledby="what-if-heading">
+        <div className="what-if-heading">
+          <div>
+            <h2 id="what-if-heading" className="text-sm font-semibold text-text">
+              What-if controls
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Adjust input activations and transfer function.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-primary run-simulation-button"
+            disabled={isBusy}
+            onClick={() =>
+              void render({
+                engine: "2d_math",
+                scene: "nn_forward",
+                params: {
+                  scene: "nn_forward",
+                  arch: nnArch,
+                  inputs: [nnX1, nnX2],
+                  activation: nnAct,
+                },
+                storyboard: null,
+              })
+            }
+          >
+            {isBusy ? (
+              <>
+                <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                Rendering
+              </>
+            ) : (
+              <>
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                Run
+              </>
+            )}
+          </button>
+        </div>
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+          <Slider label="Input x1" unit="" value={nnX1} min={-1} max={1} step={0.1} onChange={setNnX1} />
+          <Slider label="Input x2" unit="" value={nnX2} min={-1} max={1} step={0.1} onChange={setNnX2} />
+        </div>
+        <div>
+          <span className="text-xs font-medium text-text">Activation</span>
+          <div className="mt-2 flex gap-2">
+            {(["relu", "sigmoid"] as const).map((act) => (
+              <button
+                key={act}
+                type="button"
+                onClick={() => setNnAct(act)}
+                aria-pressed={nnAct === act}
+                className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                  nnAct === act
+                    ? "border-accent bg-accent text-accent-ink"
+                    : "border-border text-muted hover:bg-surface-elevated hover:text-text"
+                }`}
+              >
+                {act === "relu" ? "ReLU" : "Sigmoid"}
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
     );
   }

@@ -13,6 +13,7 @@ interface PromptComposerProps {
 
 const PRESET_LABELS: Record<string, string> = {
   projectile_motion: "3D Projectile",
+  function_2d: "2D Function",
   function_plot: "2D Function",
   bst_insert: "2D BST Insert",
   nn_forward: "2D NN FWD",
@@ -30,6 +31,7 @@ const CATEGORY_LABELS: Record<Category, string> = {
 
 const PRESET_CATEGORIES: Record<string, Exclude<Category, "all">> = {
   projectile_motion: "physics",
+  function_2d: "mathematics",
   function_plot: "mathematics",
   bst_insert: "algorithms",
   nn_forward: "machine-learning",
@@ -267,6 +269,7 @@ export default function PromptComposer({
                 setSelectedPreset(preset.scene);
                 setCategory(PRESET_CATEGORIES[preset.scene]);
                 removeImage();
+                void submit({ prompt: preset.prompt });
               }}
               disabled={isBusy}
               className={`preset-card ${selectedPreset === preset.scene ? "is-selected" : ""}`}
@@ -301,7 +304,7 @@ function PresetIllustration({ scene }: { scene: string }) {
     );
   }
 
-  if (scene === "function_plot") {
+  if (scene === "function_2d" || scene === "function_plot") {
     return (
       <svg {...sharedProps}>
         <path d="M7 18H58M32 4V32" className="diagram-axis" />

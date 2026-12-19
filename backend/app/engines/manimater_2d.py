@@ -35,8 +35,11 @@ class Manimater2DAdapter(BaseEngineAdapter):
         os.makedirs("outputs", exist_ok=True)
         out_path = os.path.join(work_dir, "output.mp4")
 
+        scene_name = params.get("scene") or (params.get("storyboard") or {}).get("scene")
         job = {
             "mode": "storyboard",
+            "scene": scene_name,
+            "params": params,
             "storyboard": params.get("storyboard"),
             "seconds": float(params.get("seconds", 6.0)),
             "quality": str(params.get("quality", "low")),

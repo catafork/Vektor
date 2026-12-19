@@ -25,7 +25,7 @@ export interface GenerateResponse {
 export interface RenderRequest {
   engine: Engine;
   scene: string;
-  params: Record<string, number | string | boolean | null>;
+  params: Record<string, JsonValue>;
   storyboard: Record<string, unknown> | null;
 }
 
@@ -67,26 +67,29 @@ export interface HistoryEntry {
 
 export const DEMO_PRESETS: { label: string; prompt: string; scene: string; engine: Engine }[] = [
   {
-    label: "A ball is launched at 28 m/s at 45° from a 12m cliff",
-    prompt: "A ball is launched at 28 m/s at 45° from a 12m cliff",
+    label: "A ball is launched from the ground at 25 m/s at 45° (g = 9.8 m/s²)",
+    prompt:
+      "A ball is launched from the ground at 25 m/s at an angle of 45 degrees. Take g = 9.8 m/s². Find its maximum height, total flight time, and horizontal range.",
     scene: "projectile_motion",
     engine: "3d_contyer",
   },
   {
-    label: "Plot y = sin(x) and explain amplitude and period",
-    prompt: "Plot y = sin(x) and explain amplitude and period",
-    scene: "function_plot",
+    label: "Find the derivative and tangent line of f(x) = x^2 - 4x + 3 at x = 3",
+    prompt: "Find the derivative and tangent line of f(x) = x^2 - 4x + 3 at x = 3.",
+    scene: "function_2d",
     engine: "2d_math",
   },
   {
-    label: "Visualize inserting [8, 3, 10, 1, 6, 14] into a Binary Search Tree",
-    prompt: "Visualize inserting [8, 3, 10, 1, 6, 14] into a Binary Search Tree",
+    label: "Insert 50, 30, 70, 20, 40, 60, 80 into a Binary Search Tree",
+    prompt:
+      "Insert the values 50, 30, 70, 20, 40, 60, 80 into a Binary Search Tree step by step.",
     scene: "bst_insert",
     engine: "2d_math",
   },
   {
-    label: "Explain a 3-5-4-2 Neural Network forward pass",
-    prompt: "Explain a 3-5-4-2 Neural Network forward pass",
+    label: "Neural network forward pass [0.8, 0.4] through 2-3-1 ReLU",
+    prompt:
+      "Visualize a neural network forward pass with inputs [0.8, 0.4] through a 2-3-1 network using ReLU activation.",
     scene: "nn_forward",
     engine: "2d_math",
   },
