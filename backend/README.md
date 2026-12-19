@@ -110,7 +110,7 @@ cd engines/math_2d/manimater
 python -m venv .venv
 # Windows:
 .venv\Scripts\Activate.ps1
-# Linux/macOS:
+# Linux/macOqwen3.5:4bS:
 source .venv/bin/activate
 pip install -e ".[dev]"
 # verify

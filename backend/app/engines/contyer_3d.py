@@ -56,6 +56,9 @@ class Contyer3DAdapter(BaseEngineAdapter):
             json.dump(scene_dict, f)
 
         cmd = ["dotnet", self.dll_path, "--input", scene_path, "--output", out_path]
+        engine_dir = os.path.dirname(os.path.dirname(self.dll_path))
+        env = dict(os.environ)
+        env["PATH"] = f"{engine_dir}:{env.get('PATH', '')}"
 
         # .NET on Windows can choke on redirected pipes with verbose stdout; send stdout to DEVNULL,
         # capture stderr only for error diagnostics.
@@ -66,6 +69,7 @@ class Contyer3DAdapter(BaseEngineAdapter):
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,
             creationflags=creationflags,
+            env=env,
         )
         try:
             _, stderr = await asyncio.wait_for(

@@ -1,0 +1,13 @@
+#!/bin/sh
+
+args=
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = "libx264" ]; then
+        args="$args libopenh264"
+    else
+        args="$args '$1'"
+    fi
+    shift
+done
+
+exec /usr/bin/ffmpeg $(eval "printf '%s ' $args")
