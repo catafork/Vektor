@@ -33,11 +33,14 @@ class WorkbenchScreen extends StatelessWidget {
         return Scaffold(
           backgroundColor: VektorTheme.background,
           endDrawer: HistoryDrawer(controller: controller),
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(56),
+            child: HeaderBar(controller: controller),
+          ),
           body: SafeArea(
             top: true,
             child: Column(
               children: [
-                HeaderBar(controller: controller),
                 if (controller.isProcessing) _StatusStrip(controller: controller),
                 Expanded(
                   child: controller.currentResult == null
