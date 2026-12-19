@@ -1,0 +1,11 @@
+.venv/
+engines/math_2d/manimater/
+engines/math_2d/manimater/.venv/
+__pycache__/
+*.pyc
+.env
+outputs/*.mp4
+outputs/*.mp3
+tmp/
+*.log
+.DS_Store
