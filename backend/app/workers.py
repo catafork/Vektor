@@ -22,15 +22,27 @@ def _evict_if_needed() -> None:
         JOBS.popitem(last=False)
 
 
-def _new_job(job_id: str, engine: str, scene: str, params: dict, steps: list[str]) -> None:
+def _new_job(
+    job_id: str,
+    engine: str,
+    scene: str,
+    params: dict,
+    steps: list[str],
+    explanation: dict | None = None,
+    storyboard: dict | None = None,
+) -> None:
     now = time.time()
+    engine_used = "2d_manimator" if engine == "2d_math" else "3d_contyer"
     JOBS[job_id] = {
         "job_id": job_id,
         "status": "queued",
         "engine": engine,
+        "engine_used": engine_used,
         "scene": scene,
         "params": params,
         "steps": steps,
+        "explanation": explanation,
+        "storyboard": storyboard,
         "stage": "queued",
         "video_url": None,
         "cached": False,

@@ -115,20 +115,15 @@ def main(argv: list[str] | None = None) -> int:
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Fast deterministic 2D renderers (Pillow + FFmpeg)
+    # Dedicated Manim 2D scenes (Function2DScene, BSTInsertScene, NNForwardScene)
     if scene_name in ("function_2d", "function_plot", "bst_insert", "nn_forward"):
-        cli_dir = str(Path(__file__).resolve().parent)
-        if cli_dir not in sys.path:
-            sys.path.insert(0, cli_dir)
-        from render_2d import render_bst_insert, render_function_2d, render_nn_forward
+        backend_root = str(Path(__file__).resolve().parents[2])
+        if backend_root not in sys.path:
+            sys.path.insert(0, backend_root)
+        from manim_engine.runner import render_manim_scene
 
-        if scene_name in ("function_2d", "function_plot"):
-            render_function_2d(scene_params, output_path)
-        elif scene_name == "bst_insert":
-            render_bst_insert(scene_params, output_path)
-        else:
-            render_nn_forward(scene_params, output_path)
-        print(f"2D render complete ({scene_name}) -> {output_path}")
+        render_manim_scene(scene_name, scene_params, output_path)
+        print(f"Manim 2D render complete ({scene_name}) -> {output_path}")
         return 0
 
     if mode == "topic":

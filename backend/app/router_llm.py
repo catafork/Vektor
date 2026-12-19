@@ -9,7 +9,8 @@ import httpx
 from PIL import Image, ImageOps
 
 from app.config import settings
-from app.schemas import RouterOutput
+from app.schemas import ExplanationSpec, RouterOutput
+from rag.vector_db import search as rag_search
 
 logger = logging.getLogger("catalyst.router")
 
@@ -17,43 +18,44 @@ logger = logging.getLogger("catalyst.router")
 # Compact system prompt (~450-600 tokens) for Ollama router.
 # ---------------------------------------------------------------------------
 
-ROUTER_SYSTEM_PROMPT = """You are an AI router for a physics/math video backend. Read the user's text prompt and/or uploaded textbook image, then return ONE JSON object only. No markdown, no prose, no code fences.
+ROUTER_SYSTEM_PROMPT = """You are the AI router and physics/math/CS tutor for Catalyst, a deterministic simulation video backend.
+Read the user's text prompt, optional uploaded textbook image, and the Retrieved Component Documentation below, then return ONE valid JSON object only. No markdown, no prose, no code fences.
 
-Choose engine:
-- "3d_contyer": 3D spatial physics / projectile motion. scene="projectile_motion".
-  params:
-  - v0: initial launch speed in m/s (solve using kinematics if unknown)
-  - angle_deg: launch angle above horizontal in degrees (solve using kinematics if unknown)
-  - height: INITIAL launch elevation y0 above ground in meters (MUST be 0 if launched from ground or if no cliff/ledge/tower is mentioned; NEVER put maximum/apex height H here)
-  - gravity: positive float in m/s^2 (default 9.81 unless problem specifies e.g. 9.8 or 10)
-- "2d_math": math plots, CS, ML, circuits, control systems, conceptual explainers. Return a "storyboard" with 2-3 compact scenes.
+Choose engine & scene:
+- "3d_contyer" -> scene: "projectile_motion"
+  Use for 3D projectile motion / kinematics.
+  params: { "v0": float, "angle_deg": float, "height": float, "gravity": float }
+  - height is INITIAL launch elevation y0 (MUST be 0.0 for ground launches or when no cliff/tower/ledge is stated; NEVER put maximum apex height H here).
+  - Extract explicit gravity (e.g. g = 9.8, 9.8 m/s^2, Moon = 1.62, Mars = 3.71); default 9.81 only when omitted.
+  - Solve unknown v0 or angle_deg analytically before returning params.
 
-2D component menu (exact param keys):
-- title_card: {title: string, subtitle: string}
-- function_plot: {expression: string, title: string, x_label: string, y_label: string}
-- bar_chart: {labels: string[], values: number[], title: string, unit: string}
-- circuit: {elements: string[], title: string}
-- synchronous_motor: {poles: int, frequency_hz: number}
-- binary_search_tree: {values: number[], traversal: string}
-- neural_network: {layers: number[], forward_pass: bool}
-- pid_response: {plant: string, kp: number, ki: number, kd: number}
-- callout: {text: string, kind: string}
+- "2d_math" -> primary scenes:
+  1. "function_2d": derivatives, tangent lines, slopes, polynomials f(x) = ax^3 + bx^2 + cx + d.
+     params: { "scene": "function_2d", "a": float, "b": float, "c": float, "d": float, "x0": float }
+  2. "bst_insert": Binary Search Tree insertion & traversal.
+     params: { "scene": "bst_insert", "values": int[] (3-10 unique integers) }
+  3. "nn_forward": Neural Network forward pass.
+     params: { "scene": "nn_forward", "arch": int[] (2-4 layers, 1-4 nodes each), "inputs": float[], "activation": "relu" | "sigmoid" }
+  Also supports legacy storyboard scenes ("bar_chart", "circuit", "synchronous_motor", "pid_response", "cpu_pipeline").
 
 Output schema:
 {
   "engine": "3d_contyer" | "2d_math",
-  "scene": string (e.g. "projectile_motion", "function_plot"),
-  "params": object (engine-native numeric/string params),
-  "storyboard": object|null (required for 2d_math; {title: string, scenes: [{component, params}]}),
-  "steps": string[] (analytical formula/concept steps)
+  "scene": "projectile_motion" | "function_2d" | "bst_insert" | "nn_forward" | string,
+  "params": object,
+  "storyboard": object | null (MUST be null for 3d_contyer; required {"title": string, "scene": string, "scenes": [{"component": string, "params": object}]} for 2d_math),
+  "steps": string[]
 }
 
-Rules:
-- Always include concise steps.
-- For 3d_contyer, params must contain v0, angle_deg, height, gravity. Distinguish initial launch height y0 from maximum trajectory height H (ground launch => height: 0).
-- For 2d_math, storyboard scenes: 2-3, each with component and params.
-- Use defaults from the menu if user values are missing.
-- Return valid JSON only.
+Rules for Meaningful Simulations & Explanations:
+1. Ground every parameter strictly in the Retrieved Component Documentation and the user's prompt/image. Never invent values that contradict the prompt; use documented defaults only for omitted fields.
+2. Make "steps" genuinely educational and self-contained (3-6 steps):
+   - Show the symbolic formula or rule first, substitute the actual numbers with units, and state the computed result and its physical/mathematical meaning (e.g. "Time of flight: t = (vy + sqrt(vy^2 + 2gh)) / g = 3.61 s — total time until ground impact").
+   - For BST, trace the left/right comparisons for key insertions and conclude with the sorted in-order traversal.
+   - For Neural Networks, explain the input vector, weighted sum z = Wx + b, non-linear activation, and final output meaning.
+   - Do NOT prepend "1. ", "2. ", etc. to step strings (the UI numbers steps automatically).
+3. If the prompt is ambiguous or conversational, pick the closest matching simulation component and explain the assumptions clearly in the first step.
+4. Return valid JSON only.
 """
 
 
@@ -85,11 +87,24 @@ def image_to_raw_b64(image_path: str) -> str:
 
 
 def _strip_code_fences(text: str) -> str:
-    """Remove accidental markdown code fences from model output."""
+    """Remove Gemma thinking blocks and accidental markdown code fences."""
     text = text.strip()
+    # Strip <|channel>thought ... <channel|> or anything before the first '{'
+    text = re.sub(r"<\|channel>thought[\s\S]*?(?:<channel\|>|(?=\{))", "", text)
     text = re.sub(r"^```(?:json)?\s*\n?", "", text)
     text = re.sub(r"\n?```\s*$", "", text)
     return text.strip()
+
+
+def _format_rag_context(retrieved_docs: list[dict]) -> str:
+    if not retrieved_docs:
+        return ""
+    parts = ["Retrieved Component Documentation:"]
+    for i, doc in enumerate(retrieved_docs, start=1):
+        parts.append(
+            f"[{i}] {doc['source_file']} (score={doc['score']}):\n{doc['chunk_text']}"
+        )
+    return "\n\n".join(parts)
 
 
 def _validate_router_output(data: dict) -> RouterOutput:
@@ -97,8 +112,12 @@ def _validate_router_output(data: dict) -> RouterOutput:
     return RouterOutput(**data)
 
 
-async def _ollama(prompt: str, image_path: str | None) -> RouterOutput:
-    """Route via Ollama /api/chat with retry guard and fallback."""
+async def _ollama(
+    prompt: str,
+    image_path: str | None,
+    retrieved_docs: list[dict],
+) -> RouterOutput:
+    """Route via Ollama /api/chat (gemma4:e4b) with RAG context, retry guard, and fallback."""
 
     user_text = prompt.strip() if prompt else ""
     if image_path and not user_text:
@@ -107,7 +126,12 @@ async def _ollama(prompt: str, image_path: str | None) -> RouterOutput:
             "missing simulation parameters, and return the JSON."
         )
 
-    messages: list[dict] = [{"role": "system", "content": ROUTER_SYSTEM_PROMPT}]
+    rag_context = _format_rag_context(retrieved_docs)
+    system_content = ROUTER_SYSTEM_PROMPT
+    if rag_context:
+        system_content = f"{ROUTER_SYSTEM_PROMPT}\n\n{rag_context}"
+
+    messages: list[dict] = [{"role": "system", "content": system_content}]
     user_content: dict = {"role": "user", "content": user_text}
 
     if image_path:
@@ -123,7 +147,7 @@ async def _ollama(prompt: str, image_path: str | None) -> RouterOutput:
         "format": "json",
         "keep_alive": settings.OLLAMA_KEEP_ALIVE,
         "options": {
-            "temperature": 0.1,
+            "temperature": 0.2,
             "num_ctx": settings.OLLAMA_NUM_CTX,
         },
     }
@@ -134,7 +158,7 @@ async def _ollama(prompt: str, image_path: str | None) -> RouterOutput:
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
                 resp = await client.post(
-                    f"{settings.OLLAMA_URL}/api/chat", json=payload
+                    f"{settings.ollama_base_url}/api/chat", json=payload
                 )
                 resp.raise_for_status()
                 data = resp.json()
@@ -428,18 +452,74 @@ def _parse_function_2d(prompt: str) -> tuple[dict, dict, list[str]]:
     tan_sign = "+" if intercept >= 0 else "-"
     tan_str = f"y = {slope:g}x {tan_sign} {abs(intercept):g}" if abs(intercept) > 1e-6 else f"y = {slope:g}x"
 
-    params = {"scene": "function_2d", "a": a, "b": b, "c": c, "d": d, "x0": x0}
-    storyboard = {
-        "title": f"Derivative of f(x) = {poly_str}",
-        "scene": "function_2d",
-        "scenes": [_scene("function_plot", {"expression": poly_str, "title": f"f(x) = {poly_str}", "x_label": "x", "y_label": "y"})],
-    }
     steps = [
         f"Function: f(x) = {poly_str}",
         f"Derivative: f'(x) = {deriv_str}",
         f"Evaluate at x₀ = {x0:g}: f({x0:g}) = {y0:g}, slope m = f'({x0:g}) = {slope:g}",
         f"Tangent line: {tan_str}",
     ]
+    explanation = ExplanationSpec(
+        overview=(
+            f"The derivative f'(x) = {deriv_str} gives the instantaneous rate of change of "
+            f"f(x) = {poly_str}. At x₀ = {x0:g}, the curve passes through ({x0:g}, {y0:g}) with "
+            f"tangent slope {slope:g}."
+        ),
+        key_formulas=[
+            f"f(x) = {poly_str}",
+            f"f'(x) = {deriv_str}",
+            f"y - f(x₀) = f'(x₀)(x - x₀)  →  {tan_str}",
+        ],
+        steps=steps,
+        scene_notes=[
+            f"Scene 1 (Title): Introduces f(x) = {poly_str} and evaluation point x₀ = {x0:g}.",
+            f"Scene 2 (Function Plot): Plots y = {poly_str} on Cartesian axes.",
+            f"Scene 3 (Takeaway): Summarizes slope m = {slope:g} and tangent {tan_str}.",
+        ],
+        takeaway=f"At x = {x0:g}, the tangent line {tan_str} touches f(x) with instantaneous slope {slope:g}.",
+    )
+
+    expr_py = _format_poly(a, b, c, d).replace("x³", "x^3").replace("x²", "x^2")
+    # Ensure explicit multiplication like 4*x for manimate function_plot parser
+    expr_py = re.sub(r"(\d)(x)", r"\1*\2", expr_py)
+    xs_span = max(6.0, abs(x0) + 3.0)
+    ys_sample = [((a * xx + b) * xx + c) * xx + d for xx in (-xs_span, 0.0, x0, xs_span)]
+    y_lo = max(-30.0, min(ys_sample) - 2.0)
+    y_hi = min(30.0, max(ys_sample) + 2.0)
+
+    params = {"scene": "function_plot", "a": a, "b": b, "c": c, "d": d, "x0": x0}
+    storyboard = {
+        "title": f"Derivative of f(x) = {poly_str}",
+        "explanation": explanation.model_dump(),
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "component": "title_card",
+                "narration_note": f"Introduces f(x) = {poly_str} at x = {x0:g}.",
+                "params": {"title": f"f(x) = {poly_str}", "subtitle": f"Derivative & tangent at x = {x0:g}"},
+            },
+            {
+                "scene_id": "scene_02",
+                "component": "function_plot",
+                "narration_note": f"Plots f(x) = {poly_str} across [-{xs_span:g}, {xs_span:g}].",
+                "params": {
+                    "expression": expr_py,
+                    "title": f"f(x) = {poly_str}",
+                    "x_min": -xs_span,
+                    "x_max": xs_span,
+                    "y_min": y_lo,
+                    "y_max": y_hi,
+                    "x_label": "x",
+                    "y_label": "y",
+                },
+            },
+            {
+                "scene_id": "scene_03",
+                "component": "callout",
+                "narration_note": f"Tangent line {tan_str} with slope {slope:g}.",
+                "params": {"text": f"At x = {x0:g}: slope = {slope:g}, tangent {tan_str}", "kind": "takeaway"},
+            },
+        ],
+    }
     return params, storyboard, steps
 
 
@@ -504,11 +584,49 @@ def _parse_bst_insert(prompt: str) -> tuple[dict, dict, list[str]]:
     traverse(tree)
     steps.append(f"In-order traversal (sorted, {total_cmp} comparisons, height {max_height}): {', '.join(map(str, inorder))}")
 
-    params = {"scene": "bst_insert", "values": values}
+    explanation = ExplanationSpec(
+        overview=(
+            f"Inserting {len(values)} values into a Binary Search Tree places smaller keys to the left "
+            f"and larger keys to the right. An in-order traversal visits all nodes in ascending order."
+        ),
+        key_formulas=[
+            "if val < node.val → go left; else → go right",
+            f"Comparisons = {total_cmp}, Tree height = {max_height}",
+            f"In-order: [{', '.join(map(str, inorder))}]",
+        ],
+        steps=steps,
+        scene_notes=[
+            f"Scene 1 (Title): Introduces BST insertion for {values}.",
+            f"Scene 2 (BST): Animates inserting {values} and walking in-order.",
+            f"Scene 3 (Takeaway): Highlights sorted output and O(log n) average lookup.",
+        ],
+        takeaway=f"In-order traversal of the constructed BST yields the sorted sequence {', '.join(map(str, inorder))}.",
+    )
+
+    params = {"scene": "binary_search_tree", "values": values}
     storyboard = {
         "title": "Binary Search Tree Insertion",
-        "scene": "bst_insert",
-        "scenes": [_scene("binary_search_tree", {"values": values, "traversal": "inorder"})],
+        "explanation": explanation.model_dump(),
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "component": "title_card",
+                "narration_note": f"Introduces BST insertion for {values}.",
+                "params": {"title": "Binary Search Tree", "subtitle": f"Insert: {values}"},
+            },
+            {
+                "scene_id": "scene_02",
+                "component": "binary_search_tree",
+                "narration_note": f"Animates BST node insertion and in-order traversal.",
+                "params": {"values": values[:8], "traversal": "inorder"},
+            },
+            {
+                "scene_id": "scene_03",
+                "component": "callout",
+                "narration_note": f"Sorted in-order traversal: {inorder}.",
+                "params": {"text": f"In-order sorted: {', '.join(map(str, inorder))}", "kind": "takeaway"},
+            },
+        ],
     }
     return params, storyboard, steps
 
@@ -570,16 +688,55 @@ def _parse_nn_forward(prompt: str) -> tuple[dict, dict, list[str]]:
         f"Output prediction y = [{', '.join(f'{v:.4f}' for v in layers[-1])}]",
     ]
 
+    explanation = ExplanationSpec(
+        overview=(
+            f"A {arch_str} neural network transforms input vector x = [{', '.join(f'{v:.2f}' for v in inputs)}] "
+            f"layer-by-layer using weighted sums and {act_label} activations to produce prediction "
+            f"[{', '.join(f'{v:.4f}' for v in layers[-1])}]."
+        ),
+        key_formulas=[
+            "z⁽ˡ⁾ = W⁽ˡ⁾ a⁽ˡ⁻¹⁾ + b⁽ˡ⁾",
+            "ReLU(z) = max(0, z)" if activation == "relu" else "σ(z) = 1 / (1 + e⁻ᶻ)",
+            f"y = [{', '.join(f'{v:.4f}' for v in layers[-1])}]",
+        ],
+        steps=steps,
+        scene_notes=[
+            f"Scene 1 (Title): Introduces the {arch_str} network with {act_label}.",
+            f"Scene 2 (Neural Network): Animates the forward pass across {arch_str} layers.",
+            f"Scene 3 (Takeaway): Summarizes output prediction [{', '.join(f'{v:.4f}' for v in layers[-1])}].",
+        ],
+        takeaway=f"Forward propagation through {arch_str} with {act_label} outputs [{', '.join(f'{v:.4f}' for v in layers[-1])}].",
+    )
+
     params = {
-        "scene": "nn_forward",
+        "scene": "neural_network",
         "arch": arch,
         "inputs": inputs,
         "activation": activation,
     }
     storyboard = {
         "title": f"Neural Network Forward Pass ({arch_str})",
-        "scene": "nn_forward",
-        "scenes": [_scene("neural_network", {"layers": arch, "forward_pass": True})],
+        "explanation": explanation.model_dump(),
+        "scenes": [
+            {
+                "scene_id": "scene_01",
+                "component": "title_card",
+                "narration_note": f"Introduces {arch_str} architecture and {act_label} activation.",
+                "params": {"title": "Neural Network Forward Pass", "subtitle": f"Layers {arch_str} · {act_label}"},
+            },
+            {
+                "scene_id": "scene_02",
+                "component": "neural_network",
+                "narration_note": f"Animates forward signal propagation across {arch_str}.",
+                "params": {"layers": arch, "forward_pass": True},
+            },
+            {
+                "scene_id": "scene_03",
+                "component": "callout",
+                "narration_note": f"Final output prediction y = [{', '.join(f'{v:.4f}' for v in layers[-1])}].",
+                "params": {"text": f"Output y = [{', '.join(f'{v:.4f}' for v in layers[-1])}]", "kind": "takeaway"},
+            },
+        ],
     }
     return params, storyboard, steps
 
@@ -637,64 +794,11 @@ def _classify_2d(prompt_lower: str) -> str | None:
     return None
 
 
-def offline_mock(prompt: str) -> RouterOutput:
-    """Deterministic regex/keyword extractor (fallback)."""
-    clean_prompt = re.sub(r"^Category:\s*[^.]+\.\s*", "", prompt.strip(), flags=re.I)
+def offline_mock_3d(prompt: str) -> RouterOutput:
+    """Deterministic 3D physics regex/keyword extractor (never routes to 2D)."""
+    clean_prompt = re.sub(r"^Category:\s*[^.]+\.\s*", "", (prompt or "").strip(), flags=re.I)
     p = clean_prompt.lower()
 
-    is_physics = any(kw in p for kw in _PHYSICS_KEYWORDS)
-    scene_slug = _classify_2d(p)
-
-    if scene_slug == "function_2d" and not is_physics:
-        params, storyboard, steps = _parse_function_2d(clean_prompt)
-        return RouterOutput(
-            engine="2d_math",
-            scene="function_2d",
-            params=params,
-            steps=steps,
-            storyboard=storyboard,
-        )
-
-    if scene_slug == "bst_insert":
-        params, storyboard, steps = _parse_bst_insert(clean_prompt)
-        return RouterOutput(
-            engine="2d_math",
-            scene="bst_insert",
-            params=params,
-            steps=steps,
-            storyboard=storyboard,
-        )
-
-    if scene_slug == "nn_forward":
-        params, storyboard, steps = _parse_nn_forward(clean_prompt)
-        return RouterOutput(
-            engine="2d_math",
-            scene="nn_forward",
-            params=params,
-            steps=steps,
-            storyboard=storyboard,
-        )
-
-    if scene_slug and not is_physics:
-        params: dict = {}
-        m = re.search(r"(\d+(?:\.\d+)?)\s*pole", p)
-        if m:
-            params["poles"] = int(float(m.group(1)))
-        m = re.search(r"(\d+(?:\.\d+)?)\s*hz", p)
-        if m:
-            params["frequency_hz"] = float(m.group(1))
-
-        title, storyboard, steps = _2d_menu(scene_slug, params)
-
-        return RouterOutput(
-            engine="2d_math",
-            scene=scene_slug,
-            params={"storyboard": storyboard, "seconds": 5.0, "quality": "low", "workers": 2, **params},
-            steps=steps,
-            storyboard=storyboard,
-        )
-
-    # --- 3D physics (default) ---
     params = dict(DEFAULT_PARAMS)
     m = re.search(r"(\d+(?:\.\d+)?)\s*m/?s\b(?!\s*(?:\^2|²|2))", p)
     if m:
@@ -703,8 +807,6 @@ def offline_mock(prompt: str) -> RouterOutput:
     if m:
         params["angle_deg"] = float(m.group(1))
 
-    # Height: default 0.0 (ground launch). Only set non-zero if an initial
-    # elevation is explicitly stated and not overridden by "from the ground".
     if "from the ground" in p or "ground level" in p:
         params["height"] = 0.0
     else:
@@ -721,7 +823,6 @@ def offline_mock(prompt: str) -> RouterOutput:
         if m:
             params["height"] = float(m.group(1))
 
-    # Gravity: explicit g=..., acceleration m/s^2, or planet name.
     m = re.search(r"\b(?:gravity|g)\s*(?:of|=|:|is)?\s*(\d+(?:\.\d+)?)", p)
     if not m:
         m = re.search(r"(\d+(?:\.\d+)?)\s*m\s*/\s*s\s*(?:\^2|²|2)", p)
@@ -747,22 +848,123 @@ def offline_mock(prompt: str) -> RouterOutput:
     max_h = h + (vy * vy) / (2 * g)
 
     steps = [
-        f"1. Resolve initial velocity: vx = {v0:.2f} cos({angle}°) = {vx:.2f} m/s, vy = {v0:.2f} sin({angle}°) = {vy:.2f} m/s",
-        f"2. Time of flight: t = (vy + sqrt(vy^2 + 2gh)) / g = {t_flight:.2f} s",
-        f"3. Horizontal range: x = vx * t = {range_x:.2f} m",
-        f"4. Max height: h_max = h + vy^2 / (2g) = {max_h:.2f} m",
+        f"Resolve initial velocity: vx = {v0:.2f} cos({angle}°) = {vx:.2f} m/s, vy = {v0:.2f} sin({angle}°) = {vy:.2f} m/s",
+        f"Time of flight: t = (vy + sqrt(vy^2 + 2gh)) / g = {t_flight:.2f} s",
+        f"Horizontal range: x = vx * t = {range_x:.2f} m",
+        f"Max height: h_max = h + vy^2 / (2g) = {max_h:.2f} m",
     ]
+
+    explanation = ExplanationSpec(
+        overview=(
+            f"A projectile launched at {v0:g} m/s and {angle:g}° from height {h:g} m under "
+            f"g = {g:g} m/s² follows a parabolic trajectory, reaching {max_h:.2f} m peak height "
+            f"and landing {range_x:.2f} m away after {t_flight:.2f} s."
+        ),
+        key_formulas=[
+            "vx = v₀ cos(θ),  vy = v₀ sin(θ)",
+            "t = (vy + √(vy² + 2gh)) / g",
+            "R = vx · t,  H_max = h + vy² / (2g)",
+        ],
+        steps=steps,
+        scene_notes=[],
+        takeaway=f"Flight time is {t_flight:.2f} s, horizontal range is {range_x:.2f} m, and max height is {max_h:.2f} m.",
+    )
 
     return RouterOutput(
         engine="3d_contyer",
         scene="projectile_motion",
         params=params,
         steps=steps,
+        explanation=explanation,
     )
 
 
-async def route(prompt: str, image_path: str | None = None) -> RouterOutput:
-    mode = settings.LLM_MODE
-    if mode == "ollama":
-        return await _ollama(prompt, image_path)
-    return offline_mock(prompt)
+def offline_mock_2d(prompt: str) -> RouterOutput:
+    """Deterministic 2D math/CS/ML regex/keyword extractor (never routes to 3D)."""
+    clean_prompt = re.sub(r"^Category:\s*[^.]+\.\s*", "", (prompt or "").strip(), flags=re.I)
+    p = clean_prompt.lower()
+    scene_slug = _classify_2d(p) or "function_2d"
+
+    if scene_slug == "bst_insert":
+        params, storyboard, steps = _parse_bst_insert(clean_prompt)
+        exp = ExplanationSpec(**storyboard["explanation"])
+        return RouterOutput(
+            engine="2d_math",
+            scene="bst_insert",
+            params=params,
+            steps=steps,
+            explanation=exp,
+            storyboard=storyboard,
+        )
+
+    if scene_slug == "nn_forward":
+        params, storyboard, steps = _parse_nn_forward(clean_prompt)
+        exp = ExplanationSpec(**storyboard["explanation"])
+        return RouterOutput(
+            engine="2d_math",
+            scene="nn_forward",
+            params=params,
+            steps=steps,
+            explanation=exp,
+            storyboard=storyboard,
+        )
+
+    if scene_slug == "function_2d":
+        params, storyboard, steps = _parse_function_2d(clean_prompt)
+        exp = ExplanationSpec(**storyboard["explanation"])
+        return RouterOutput(
+            engine="2d_math",
+            scene="function_2d",
+            params=params,
+            steps=steps,
+            explanation=exp,
+            storyboard=storyboard,
+        )
+
+    params: dict = {}
+    m = re.search(r"(\d+(?:\.\d+)?)\s*pole", p)
+    if m:
+        params["poles"] = int(float(m.group(1)))
+    m = re.search(r"(\d+(?:\.\d+)?)\s*hz", p)
+    if m:
+        params["frequency_hz"] = float(m.group(1))
+    title, storyboard, steps = _2d_menu(scene_slug, params)
+    clean_steps = [re.sub(r"^\s*\d+\.\s*", "", s) for s in steps]
+    exp = ExplanationSpec(
+        overview=f"Visualizes {title} using multi-scene 2D Manimator components.",
+        key_formulas=[],
+        steps=clean_steps,
+        scene_notes=[f"Scene {i+1}: {sc.get('component')}" for i, sc in enumerate(storyboard.get("scenes", []))],
+        takeaway=clean_steps[-1] if clean_steps else title,
+    )
+    return RouterOutput(
+        engine="2d_math",
+        scene=scene_slug,
+        params={"storyboard": storyboard, "seconds": 4.5, "quality": "low", "workers": 2, **params},
+        steps=clean_steps,
+        explanation=exp,
+        storyboard=storyboard,
+    )
+
+
+def offline_mock(prompt: str) -> RouterOutput:
+    """Deterministic regex/keyword extractor (legacy combined fallback)."""
+    clean_prompt = re.sub(r"^Category:\s*[^.]+\.\s*", "", (prompt or "").strip(), flags=re.I)
+    p = clean_prompt.lower()
+    is_physics = any(kw in p for kw in _PHYSICS_KEYWORDS)
+    scene_slug = _classify_2d(p)
+    if scene_slug and not is_physics:
+        return offline_mock_2d(clean_prompt)
+    return offline_mock_3d(clean_prompt)
+
+
+async def route(
+    prompt: str,
+    image_path: str | None = None,
+    engine_mode: str = "3d",
+) -> RouterOutput:
+    from app.llm_engines import llm_2d, llm_3d
+
+    if engine_mode == "2d":
+        return await llm_2d.route(prompt, image_path)
+    return await llm_3d.route(prompt, image_path)
