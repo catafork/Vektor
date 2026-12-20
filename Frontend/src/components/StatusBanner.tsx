@@ -58,8 +58,10 @@ export default function StatusBanner({ job, status }: StatusBannerProps) {
       )}
       {job?.cached && <span className="shrink-0 text-muted">Cached</span>}
       {isDone && job?.render_time_sec != null && (
-        <span className="mono shrink-0 text-muted">
-          {job.render_time_sec.toFixed(2)} s
+        <span className="mono shrink-0 tabular-nums text-muted">
+          {job.render_time_sec >= 10
+            ? `${job.render_time_sec.toFixed(1)} s`
+            : `${job.render_time_sec.toFixed(2)} s`}
         </span>
       )}
     </div>
