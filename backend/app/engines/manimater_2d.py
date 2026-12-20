@@ -21,7 +21,9 @@ class Manimater2DAdapter(BaseEngineAdapter):
         return dict(payload.get("params", {}))
 
     def canonical_cache_payload(self, params: dict) -> str:
-        ordered = {k: params[k] for k in sorted(params)} if params else {}
+        enriched = dict(params) if params else {}
+        enriched.setdefault("voice", "af_heart")
+        ordered = {k: enriched[k] for k in sorted(enriched)}
         return json.dumps(ordered, sort_keys=True, separators=(",", ":"))
 
     async def render(
@@ -42,6 +44,7 @@ class Manimater2DAdapter(BaseEngineAdapter):
         seconds = str(float(params.get("seconds", 4.5)))
         quality = str(params.get("quality", "low"))
         workers = str(int(params.get("workers", 4)))
+        voice = str(params.get("voice") or "af_heart")
 
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join(
@@ -61,6 +64,7 @@ class Manimater2DAdapter(BaseEngineAdapter):
             seconds,
             quality,
             workers,
+            voice,
         ]
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         proc = await asyncio.create_subprocess_exec(
