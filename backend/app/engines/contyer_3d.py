@@ -24,6 +24,15 @@ class Contyer3DAdapter(BaseEngineAdapter):
         for k in self._ALLOWED_KEYS:
             val = raw_params.get(k, defaults[k])
             validated[k] = float(defaults[k] if val is None else val)
+
+        if validated["v0"] <= 0:
+            raise ValueError(f"v0 must be > 0, got {validated['v0']}")
+        if validated["gravity"] <= 0:
+            raise ValueError(f"gravity must be > 0, got {validated['gravity']}")
+        if validated["height"] < 0:
+            raise ValueError(f"height must be >= 0, got {validated['height']}")
+        if not 0.0 <= validated["angle_deg"] <= 90.0:
+            raise ValueError(f"angle_deg must be between 0 and 90, got {validated['angle_deg']}")
         return validated
 
     def canonical_cache_payload(self, params: dict) -> str:
