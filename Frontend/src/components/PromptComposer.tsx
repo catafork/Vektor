@@ -102,6 +102,18 @@ function PromptComposer({
           id="simulation-prompt"
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+              event.preventDefault();
+              if (hasContent && !isBusy) {
+                void submit({
+                  prompt: prompt.trim() || undefined,
+                  image,
+                  engine_mode: engineMode,
+                });
+              }
+            }
+          }}
           placeholder="Describe a problem..."
           rows={4}
           className="problem-textarea"
