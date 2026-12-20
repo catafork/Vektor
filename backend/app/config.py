@@ -1,4 +1,5 @@
 from pathlib import Path
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,21 @@ class Settings(BaseSettings):
     OLLAMA_NUM_CTX: int = 8192
     OLLAMA_KEEP_ALIVE: str = "30m"
     LLM_FALLBACK_TO_MOCK: bool = True
+
+    @field_validator("OLLAMA_NUM_CTX")
+    @classmethod
+    def _validate_num_ctx(cls, value: int) -> int:
+        if not 2048 <= value <= 65536:
+            raise ValueError("OLLAMA_NUM_CTX must be between 2048 and 65536")
+        return value
+
+    @field_validator("OLLAMA_BASE_URL")
+    @classmethod
+    def _normalize_base_url(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        if not cleaned:
+            raise ValueError("OLLAMA_BASE_URL must not be empty")
+        return cleaned
 
     @property
     def ollama_base_url(self) -> str:
