@@ -36,32 +36,69 @@ function Header({
   const brandLogoRef = useRef<HTMLImageElement>(null);
 
   useLayoutEffect(() => {
-    const logo = brandLogoRef.current;
-    if (!logo || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const bounds = logo.getBoundingClientRect();
-    const scale = Math.max(
-      1.8,
-      Math.min(3.2, (window.innerWidth * 0.72) / bounds.width, (window.innerHeight * 0.28) / bounds.height),
+    const headerLogo = brandLogoRef.current;
+    const splash = document.getElementById("brand-intro");
+    const splashLogo = document.getElementById(
+      theme === "dark" ? "brand-intro-logo-dark" : "brand-intro-logo-light",
     );
-    const offsetX = window.innerWidth / 2 - (bounds.left + bounds.width / 2);
-    const offsetY = window.innerHeight / 2 - (bounds.top + bounds.height / 2);
-    const centered = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
-    const animation = logo.animate(
+    const revealWorkspace = () => {
+      const root = document.getElementById("root");
+      root?.removeAttribute("inert");
+      root?.removeAttribute("aria-hidden");
+      splash?.remove();
+    };
+
+    if (!splash) {
+      revealWorkspace();
+      return;
+    }
+
+    if (!headerLogo || !splashLogo) {
+      revealWorkspace();
+      return;
+    }
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      revealWorkspace();
+      return;
+    }
+
+    const from = splashLogo.getBoundingClientRect();
+    const to = headerLogo.getBoundingClientRect();
+    if (!from.width || !from.height || !to.width || !to.height) {
+      revealWorkspace();
+      return;
+    }
+
+    const offsetX = to.left + to.width / 2 - (from.left + from.width / 2);
+    const offsetY = to.top + to.height / 2 - (from.top + from.height / 2);
+    const scaleX = to.width / from.width;
+    const scaleY = to.height / from.height;
+    const movement = splashLogo.animate(
       [
-        { transform: centered, opacity: 0 },
-        { transform: centered, opacity: 1, offset: 0.14 },
-        { transform: "translate(0, 0) scale(1)", opacity: 1 },
+        { transform: "translate(0, 0) scale(1)" },
+        { transform: `translate(${offsetX}px, ${offsetY}px) scale(${scaleX}, ${scaleY})` },
       ],
       {
-        duration: 900,
+        delay: 650,
+        duration: 600,
         easing: "cubic-bezier(0.22, 1, 0.36, 1)",
         fill: "both",
       },
     );
+    const fade = splash.animate([{ opacity: 1 }, { opacity: 0 }], {
+      delay: 1_125,
+      duration: 150,
+      easing: "ease-out",
+      fill: "both",
+    });
+    fade.onfinish = revealWorkspace;
 
-    return () => animation.cancel();
-  }, []);
+    return () => {
+      movement.cancel();
+      fade.cancel();
+    };
+  }, [theme]);
 
   return (
     <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
