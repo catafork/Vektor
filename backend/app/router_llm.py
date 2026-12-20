@@ -418,7 +418,7 @@ def _parse_function_2d(prompt: str) -> tuple[dict, dict, list[str]]:
 
     a, b, c, d = 0.0, 1.0, -4.0, 3.0
     m_expr = re.search(
-        r"(?:f\(x\)|y)\s*=\s*([+-]?\s*[\dxX\^\*\s\+\-\.]+?)(?=\s+(?:at|where|for|when)\b|[.,;=]|$)",
+        r"(?:f\(x\)|y)\s*=\s*([+-]?\s*[\dxX\^\*\s\+\-\.]+?)(?=\s+(?:and|at|where|for|when|find|plot|calculate)\b|[.,;=]|$)",
         norm,
         re.I,
     )
