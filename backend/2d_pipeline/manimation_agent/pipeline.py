@@ -106,6 +106,76 @@ def _format_rag_context(docs: list[dict[str, Any]]) -> str:
     return "\n\n".join(parts)
 
 
+_COMPONENT_ALIASES = {
+    "function_2d": "function_plot",
+    "derivative": "function_plot",
+    "tangent_line": "function_plot",
+    "plot": "function_plot",
+    "bst_insert": "binary_search_tree",
+    "bst": "binary_search_tree",
+    "nn_forward": "neural_network",
+    "mlp": "neural_network",
+}
+
+
+def _normalize_storyboard_aliases(generated: dict[str, Any]) -> dict[str, Any]:
+    """Normalize common LLM component aliases to real Manimator component names."""
+    scenes = generated.get("scenes")
+    if not isinstance(scenes, list):
+        return generated
+    for sc in scenes:
+        if not isinstance(sc, dict):
+            continue
+        comp = str(sc.get("component") or "").strip().lower()
+        mapped = _COMPONENT_ALIASES.get(comp, comp)
+        sc["component"] = mapped
+        params = sc.get("params")
+        if not isinstance(params, dict):
+            params = {}
+            sc["params"] = params
+        if mapped == "function_plot" and not params.get("expression"):
+            a = float(params.pop("a", 0) or 0)
+            b = float(params.pop("b", 1) or 0)
+            c = float(params.pop("c", -4) or 0)
+            d = float(params.pop("d", 3) or 0)
+            params.pop("x0", None)
+            terms = []
+            if a:
+                terms.append(f"{a:g}*x^3")
+            if b:
+                terms.append(f"{b:g}*x^2")
+            if c:
+                terms.append(f"{c:g}*x")
+            if d or not terms:
+                terms.append(f"{d:g}")
+            params["expression"] = " + ".join(terms).replace("+ -", "- ")
+        elif mapped == "binary_search_tree":
+            vals = params.get("values")
+            if isinstance(vals, list):
+                dedup: list[int] = []
+                for v in vals:
+                    try:
+                        iv = int(round(float(v)))
+                    except (TypeError, ValueError):
+                        continue
+                    if 0 <= iv <= 99 and iv not in dedup:
+                        dedup.append(iv)
+                if len(dedup) >= 2:
+                    params["values"] = dedup[:8]
+                else:
+                    params["values"] = [40, 20, 60, 10, 30, 50, 70]
+            else:
+                params["values"] = [40, 20, 60, 10, 30, 50, 70]
+        elif mapped == "neural_network":
+            if "layers" not in params:
+                arch = params.pop("architecture", None)
+                if isinstance(arch, list) and len(arch) >= 2:
+                    params["layers"] = [max(1, min(8, int(x))) for x in arch[:6]]
+                else:
+                    params["layers"] = [2, 3, 1]
+    return generated
+
+
 def generate_valid_storyboard(
     plan: str,
     rag_context: str = "",
@@ -148,6 +218,7 @@ def generate_valid_storyboard(
             failure = "The previous response did not contain parseable storyboard JSON."
             continue
 
+        generated = _normalize_storyboard_aliases(generated)
         storyboard, errors = validate(generated)
         if storyboard is not None and not errors:
             return storyboard
@@ -169,7 +240,8 @@ def _fallback_storyboard_and_explanation(topic: str) -> tuple[Any, dict[str, Any
         {"component": sc["component"], "params": sc.get("params", {}), "narration": sc.get("narration_note", "")}
         for sc in sb_dict.get("scenes", [])
     ]
-    sb, errors = validate({"title": sb_dict.get("title", "2D Simulation"), "scenes": clean_scenes})
+    normalized = _normalize_storyboard_aliases({"title": sb_dict.get("title", "2D Simulation"), "scenes": clean_scenes})
+    sb, errors = validate(normalized)
     if sb is None or errors:
         sb, _ = validate({
             "title": "2D Simulation",
@@ -242,10 +314,22 @@ def run_pipeline(
         explanation_meta = {
             "overview": plan_lines[0] if plan_lines else f"Animated breakdown of {storyboard.title}.",
             "key_formulas": [],
-            "steps": [sc.narration for sc in scenes if sc.narration] or plan_lines[:5],
+            "steps": [re.sub(r"^\s*\d+\.\s*", "", str(sc.narration)) for sc in scenes if sc.narration] or plan_lines[:5],
             "scene_notes": scene_notes,
             "takeaway": (scenes[-1].narration if scenes and scenes[-1].narration else storyboard.title),
         }
+        try:
+            from app.router_llm import _classify_2d, offline_mock_2d
+            slug = _classify_2d(topic.lower())
+            if slug in ("function_2d", "bst_insert", "nn_forward"):
+                det = offline_mock_2d(topic)
+                if det.explanation:
+                    explanation_meta["overview"] = det.explanation.overview
+                    explanation_meta["key_formulas"] = det.explanation.key_formulas
+                    explanation_meta["steps"] = det.explanation.steps
+                    explanation_meta["takeaway"] = det.explanation.takeaway
+        except Exception:
+            pass
 
     meta_path = out_dir / "metadata.json"
     meta_path.write_text(
