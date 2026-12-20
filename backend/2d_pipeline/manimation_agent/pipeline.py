@@ -15,7 +15,7 @@ from typing import Any
 import imageio_ffmpeg
 
 from manimate.preview import QUALITY_FLAGS, render
-from manimate.storyboard import validate
+from manimate.storyboard import spoken_text, validate
 from manimation_agent.gen import (
     generate_plan,
     generate_storyboard_response,
@@ -325,6 +325,11 @@ def run_pipeline(
         storyboard, explanation_meta = _fallback_storyboard_and_explanation(topic)
 
     scenes = storyboard.scenes
+    for sc in scenes:
+        if not spoken_text(sc):
+            sc.narration = f"Visualizing {sc.component.replace('_', ' ')}."
+    narrations = [spoken_text(sc) for sc in scenes]
+
     if explanation_meta is None:
         scene_notes = [
             f"Scene {i}: {sc.component} — {sc.narration or 'Visual step'}"
@@ -356,11 +361,18 @@ def run_pipeline(
         json.dumps(
             {
                 "title": storyboard.title,
+                "narrations": narrations,
                 "explanation": explanation_meta,
                 "storyboard": {
                     "title": storyboard.title,
                     "scenes": [
-                        {"scene_id": f"scene_{i:02d}", "component": sc.component, "narration_note": sc.narration or "", "params": sc.params}
+                        {
+                            "scene_id": f"scene_{i:02d}",
+                            "component": sc.component,
+                            "narration": narrations[i - 1],
+                            "narration_note": narrations[i - 1],
+                            "params": sc.params,
+                        }
                         for i, sc in enumerate(scenes, start=1)
                     ],
                 },
