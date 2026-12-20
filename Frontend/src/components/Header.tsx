@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { History, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
 import type { HistoryEntry } from "@/types/api";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
@@ -33,12 +33,79 @@ function Header({
   removeHistory,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const brandLogoRef = useRef<HTMLImageElement>(null);
+
+  useLayoutEffect(() => {
+    const headerLogo = brandLogoRef.current;
+    const splash = document.getElementById("brand-intro");
+    const splashLogo = document.getElementById(
+      theme === "dark" ? "brand-intro-logo-dark" : "brand-intro-logo-light",
+    );
+    const revealWorkspace = () => {
+      const root = document.getElementById("root");
+      root?.removeAttribute("inert");
+      root?.removeAttribute("aria-hidden");
+      splash?.remove();
+    };
+
+    if (!splash) {
+      revealWorkspace();
+      return;
+    }
+
+    if (!headerLogo || !splashLogo) {
+      revealWorkspace();
+      return;
+    }
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      revealWorkspace();
+      return;
+    }
+
+    const from = splashLogo.getBoundingClientRect();
+    const to = headerLogo.getBoundingClientRect();
+    if (!from.width || !from.height || !to.width || !to.height) {
+      revealWorkspace();
+      return;
+    }
+
+    const offsetX = to.left + to.width / 2 - (from.left + from.width / 2);
+    const offsetY = to.top + to.height / 2 - (from.top + from.height / 2);
+    const scaleX = to.width / from.width;
+    const scaleY = to.height / from.height;
+    const movement = splashLogo.animate(
+      [
+        { transform: "translate(0, 0) scale(1)" },
+        { transform: `translate(${offsetX}px, ${offsetY}px) scale(${scaleX}, ${scaleY})` },
+      ],
+      {
+        delay: 650,
+        duration: 600,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "both",
+      },
+    );
+    const fade = splash.animate([{ opacity: 1 }, { opacity: 0 }], {
+      delay: 1_125,
+      duration: 150,
+      easing: "ease-out",
+      fill: "both",
+    });
+    fade.onfinish = revealWorkspace;
+
+    return () => {
+      movement.cancel();
+      fade.cancel();
+    };
+  }, [theme]);
 
   return (
     <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
       <div className="header-inner flex h-full flex-nowrap items-center justify-between gap-3 px-4">
         <div className="brand-lockup flex min-w-0 items-center gap-2.5">
           <img
+            ref={brandLogoRef}
             src={theme === "dark" ? VektorLogoDark : VektorLogo}
             alt="Vektor"
             width={128}
