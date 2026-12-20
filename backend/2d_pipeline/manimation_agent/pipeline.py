@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -173,6 +174,25 @@ def _normalize_storyboard_aliases(generated: dict[str, Any]) -> dict[str, Any]:
                     params["layers"] = [max(1, min(8, int(x))) for x in arch[:6]]
                 else:
                     params["layers"] = [2, 3, 1]
+        elif mapped == "solution_steps":
+            raw_steps = params.get("steps")
+            if isinstance(raw_steps, list):
+                fixed_steps: list[dict[str, str]] = []
+                for idx, item in enumerate(raw_steps[:6], start=1):
+                    if isinstance(item, dict):
+                        fixed_steps.append({
+                            "label": str(item.get("label") or f"Step {idx}")[:40],
+                            "math": str(item.get("math") or item.get("expr") or "")[:160],
+                            "note": str(item.get("note") or "")[:90],
+                        })
+                    else:
+                        text = str(item).strip()
+                        fixed_steps.append({"label": f"Step {idx}", "math": text[:80], "note": ""})
+                params["steps"] = fixed_steps
+        elif mapped == "code_walkthrough":
+            lines = params.get("lines")
+            if isinstance(lines, list) and len(lines) > 8:
+                params["lines"] = lines[:8]
     return generated
 
 

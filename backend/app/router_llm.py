@@ -5,8 +5,16 @@ import math
 import os
 import re
 
-import httpx
-from PIL import Image, ImageOps
+try:
+    import httpx
+except ImportError:  # pragma: no cover - optional in isolated 2D render venv
+    httpx = None  # type: ignore[assignment]
+
+try:
+    from PIL import Image, ImageOps
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore[assignment]
+    ImageOps = None  # type: ignore[assignment]
 
 from app.config import settings
 from app.schemas import ExplanationSpec, RouterOutput
