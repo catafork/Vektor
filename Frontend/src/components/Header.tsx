@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { History, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
 import type { HistoryEntry } from "@/types/api";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
@@ -33,12 +33,42 @@ function Header({
   removeHistory,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const brandLogoRef = useRef<HTMLImageElement>(null);
+
+  useLayoutEffect(() => {
+    const logo = brandLogoRef.current;
+    if (!logo || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const bounds = logo.getBoundingClientRect();
+    const scale = Math.max(
+      1.8,
+      Math.min(3.2, (window.innerWidth * 0.72) / bounds.width, (window.innerHeight * 0.28) / bounds.height),
+    );
+    const offsetX = window.innerWidth / 2 - (bounds.left + bounds.width / 2);
+    const offsetY = window.innerHeight / 2 - (bounds.top + bounds.height / 2);
+    const centered = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+    const animation = logo.animate(
+      [
+        { transform: centered, opacity: 0 },
+        { transform: centered, opacity: 1, offset: 0.14 },
+        { transform: "translate(0, 0) scale(1)", opacity: 1 },
+      ],
+      {
+        duration: 900,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "both",
+      },
+    );
+
+    return () => animation.cancel();
+  }, []);
 
   return (
     <header className="app-header relative z-30 h-[60px] shrink-0 border-b border-border bg-surface">
       <div className="header-inner flex h-full flex-nowrap items-center justify-between gap-3 px-4">
         <div className="brand-lockup flex min-w-0 items-center gap-2.5">
           <img
+            ref={brandLogoRef}
             src={theme === "dark" ? VektorLogoDark : VektorLogo}
             alt="Vektor"
             width={128}
