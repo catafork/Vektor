@@ -3,6 +3,8 @@ bin/
 obj/
 publish/
 *.binlog
+/err.txt
+/out.txt
 
 # Rendered media / test artifacts
 *.mp4
