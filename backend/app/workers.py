@@ -36,6 +36,11 @@ def _new_job(
 ) -> None:
     now = time.time()
     engine_used = "2d_manimator" if engine == "2d_math" else "3d_contyer"
+    initial_narrations = [
+        str(sc.get("narration") or sc.get("narration_note") or "").strip()
+        for sc in (storyboard or {}).get("scenes", [])
+        if isinstance(sc, dict) and str(sc.get("narration") or sc.get("narration_note") or "").strip()
+    ]
     JOBS[job_id] = {
         "job_id": job_id,
         "status": "queued",
@@ -44,6 +49,7 @@ def _new_job(
         "scene": scene,
         "params": params,
         "steps": steps,
+        "narrations": initial_narrations,
         "explanation": explanation,
         "storyboard": storyboard,
         "stage": "queued",
@@ -78,6 +84,8 @@ async def render_job(job_id: str, engine: str, scene: str, params: dict,
                      steps: list[str], narration: str | None = None) -> None:
     start = time.time()
     try:
+        if engine == "2d_math":
+            params = {**params, "voice": params.get("voice") or "af_heart"}
         adapter = get_engine(engine)
         canonical = adapter.canonical_cache_payload(params)
         ckey = cache_key(engine, scene, params)
@@ -89,11 +97,27 @@ async def render_job(job_id: str, engine: str, scene: str, params: dict,
         adapter.validate_request({"params": params})
 
         # --- cache check ---
+        meta_sidecar = f"{out_path}.meta.json"
         if validate_cached(ckey):
             elapsed = time.time() - start
             logger.info("[render_job] cache_hit job_id=%s engine=%s key=%s elapsed=%.2fs", job_id, engine, ckey[:12], elapsed)
-            _set_job(job_id, status="done", stage="done", video_url=f"/videos/{ckey}.mp4",
-                     cached=True, render_time_sec=elapsed, elapsed_sec=elapsed)
+            updates: dict = {
+                "status": "done",
+                "stage": "done",
+                "video_url": f"/videos/{ckey}.mp4",
+                "cached": True,
+                "render_time_sec": elapsed,
+                "elapsed_sec": elapsed,
+            }
+            if os.path.exists(meta_sidecar):
+                try:
+                    with open(meta_sidecar, "r", encoding="utf-8") as mf:
+                        cached_meta = json.load(mf)
+                    if cached_meta.get("narrations"):
+                        updates["narrations"] = cached_meta["narrations"]
+                except Exception:
+                    pass
+            _set_job(job_id, **updates)
             return
         logger.info("[render_job] cache_miss job_id=%s engine=%s key=%s", job_id, engine, ckey[:12])
     except Exception as exc:
@@ -121,8 +145,15 @@ async def render_job(job_id: str, engine: str, scene: str, params: dict,
                         meta = json.load(mf)
                     if meta.get("explanation"):
                         _set_job(job_id, explanation=meta["explanation"], steps=meta["explanation"].get("steps", steps))
+                    if meta.get("narrations"):
+                        _set_job(job_id, narrations=meta["narrations"])
                     if meta.get("storyboard"):
                         _set_job(job_id, storyboard=meta["storyboard"])
+                    try:
+                        with open(f"{out_path}.meta.json", "w", encoding="utf-8") as sf:
+                            json.dump({"narrations": meta.get("narrations", [])}, sf)
+                    except Exception:
+                        pass
                 except Exception:
                     pass
 
