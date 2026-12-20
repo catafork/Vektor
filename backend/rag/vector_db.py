@@ -283,6 +283,24 @@ def build_index(force: bool = False) -> dict[str, Any]:
         conn.close()
 
 
+def get_stats() -> dict[str, Any]:
+    """Return chunk counts grouped by engine ('3d' vs '2d') from vektor_rag.db."""
+    if not DB_PATH.exists():
+        return {"total_chunks": 0, "by_engine": {"3d": 0, "2d": 0}}
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT engine, COUNT(*) FROM doc_embeddings GROUP BY engine"
+        ).fetchall()
+        by_engine = {str(eng): int(cnt) for eng, cnt in rows}
+        return {
+            "total_chunks": sum(by_engine.values()),
+            "by_engine": {"3d": by_engine.get("3d", 0), "2d": by_engine.get("2d", 0), **by_engine},
+        }
+    finally:
+        conn.close()
+
+
 def ensure_index_ready() -> dict[str, Any]:
     """Ensure vektor_rag.db exists and reflects current rag/docs/*.md."""
     return build_index(force=False)
@@ -290,6 +308,8 @@ def ensure_index_ready() -> dict[str, Any]:
 
 def search(query: str, top_k: int = 5, engine: str | None = None) -> list[dict[str, Any]]:
     """Return top_k most relevant component documentation chunks for query, strictly filtered by engine ('3d' | '2d')."""
+    if not (query or "").strip() or top_k <= 0:
+        return []
     if not DB_PATH.exists():
         ensure_index_ready()
 
