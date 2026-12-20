@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -10,6 +11,8 @@ from collections import OrderedDict
 from app.cache import cache_key, cached_output_path, cached_temp_path, is_cached, validate_cached
 from app.config import settings
 from app.engines import get_engine
+
+logger = logging.getLogger("catalyst.workers")
 
 JOBS: OrderedDict[str, dict] = OrderedDict()
 RENDER_SEMAPHORE = asyncio.Semaphore(settings.MAX_CONCURRENT_RENDERS)
@@ -87,9 +90,12 @@ async def render_job(job_id: str, engine: str, scene: str, params: dict,
 
         # --- cache check ---
         if validate_cached(ckey):
+            elapsed = time.time() - start
+            logger.info("[render_job] cache_hit job_id=%s engine=%s key=%s elapsed=%.2fs", job_id, engine, ckey[:12], elapsed)
             _set_job(job_id, status="done", stage="done", video_url=f"/videos/{ckey}.mp4",
-                     cached=True, render_time_sec=time.time() - start, elapsed_sec=time.time() - start)
+                     cached=True, render_time_sec=elapsed, elapsed_sec=elapsed)
             return
+        logger.info("[render_job] cache_miss job_id=%s engine=%s key=%s", job_id, engine, ckey[:12])
     except Exception as exc:
         _set_job(job_id, status="failed", stage="failed", error=str(exc),
                  render_time_sec=time.time() - start, elapsed_sec=time.time() - start)
@@ -138,12 +144,20 @@ async def render_job(job_id: str, engine: str, scene: str, params: dict,
 
             os.replace(temp_path, out_path)
 
+            elapsed = time.time() - start
+            logger.info("[render_job] done job_id=%s engine=%s key=%s elapsed=%.2fs", job_id, engine, ckey[:12], elapsed)
             _set_job(job_id, status="done", stage="done", video_url=f"/videos/{ckey}.mp4",
-                     cached=False, render_time_sec=time.time() - start,
-                     elapsed_sec=time.time() - start)
+                     cached=False, render_time_sec=elapsed,
+                     elapsed_sec=elapsed)
         except Exception as exc:
+            logger.warning("[render_job] failed job_id=%s engine=%s error=%s", job_id, engine, exc)
             _set_job(job_id, status="failed", stage="failed", error=str(exc),
                      render_time_sec=time.time() - start, elapsed_sec=time.time() - start)
             raise
         finally:
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
             shutil.rmtree(work_dir, ignore_errors=True)
