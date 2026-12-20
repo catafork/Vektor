@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Download,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   RotateCcw,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import type { Job } from "@/types/api";
 
@@ -15,16 +15,18 @@ interface VideoStageProps {
   onDownload: () => void;
 }
 
-export default function VideoStage({
+function VideoStage({
   job,
   fullVideoUrl,
   isUpdating,
   onDownload,
 }: VideoStageProps) {
+  const viewRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [speed, setSpeed] = useState(1);
-  const [zoom, setZoom] = useState(100);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const previousUrlRef = useRef<string | null>(null);
   const reportPlaybackFailure = useCallback((error: unknown) => {
@@ -42,12 +44,39 @@ export default function VideoStage({
       previousUrlRef.current = fullVideoUrl;
       setVideoError(false);
       setPlaybackError(null);
-      setZoom(100);
       video.load();
       video.play().catch(reportPlaybackFailure);
     }
     video.playbackRate = speed;
   }, [fullVideoUrl, speed, reportPlaybackFailure]);
+
+  useEffect(() => {
+    const updateFullscreen = () => {
+      setIsFullscreen(document.fullscreenElement === viewRef.current);
+      setFullscreenError(null);
+    };
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    return () => document.removeEventListener("fullscreenchange", updateFullscreen);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const view = viewRef.current;
+    if (!view) return;
+
+    const shouldExit = document.fullscreenElement === view;
+    try {
+      if (shouldExit) {
+        await document.exitFullscreen();
+      } else {
+        await view.requestFullscreen();
+      }
+      setFullscreenError(null);
+    } catch (error: unknown) {
+      const action = shouldExit ? "exit" : "enter";
+      const reason = error instanceof Error ? `: ${error.message}` : ".";
+      setFullscreenError(`Could not ${action} fullscreen${reason}`);
+    }
+  }, []);
 
   const retryVideo = useCallback(() => {
     const video = videoRef.current;
@@ -72,42 +101,27 @@ export default function VideoStage({
 
   return (
     <section className="simulation-stage flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Simulation canvas">
-      <div className="simulation-view">
+      <div ref={viewRef} className="simulation-view">
         <div className="canvas-toolbar" role="toolbar" aria-label="Simulation canvas controls">
-          <div className="zoom-controls" aria-label="Zoom controls">
+          <div className="canvas-view-controls">
             <button
               type="button"
-              onClick={() => setZoom((value) => Math.max(50, value - 10))}
-              disabled={!fullVideoUrl || zoom <= 50}
+              onClick={() => void toggleFullscreen()}
               className="canvas-control"
-              aria-label="Zoom out"
-              title="Zoom out"
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              aria-pressed={isFullscreen}
+              title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
             >
-              <ZoomOut size={16} />
-            </button>
-            <span className="zoom-value mono" aria-live="polite">{zoom}%</span>
-            <button
-              type="button"
-              onClick={() => setZoom((value) => Math.min(200, value + 10))}
-              disabled={!fullVideoUrl || zoom >= 200}
-              className="canvas-control"
-              aria-label="Zoom in"
-              title="Zoom in"
-            >
-              <ZoomIn size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom(100)}
-              disabled={!fullVideoUrl || zoom === 100}
-              className="canvas-text-control"
-            >
-              Reset zoom
+              {isFullscreen ? (
+                <Minimize2 size={16} aria-hidden="true" />
+              ) : (
+                <Maximize2 size={16} aria-hidden="true" />
+              )}
             </button>
           </div>
 
-          <div className="playback-controls">
-            {fullVideoUrl && (
+          {fullVideoUrl && (
+            <div className="playback-controls">
               <button
                 type="button"
                 onClick={() => void resetPlayback()}
@@ -117,11 +131,15 @@ export default function VideoStage({
               >
                 <RotateCcw size={15} />
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="simulation-canvas">
+          {fullscreenError && (
+            <p className="fullscreen-error" role="alert">{fullscreenError}</p>
+          )}
+
           {fullVideoUrl && (
             <video
               ref={videoRef}
@@ -134,7 +152,6 @@ export default function VideoStage({
               controls
               aria-label="Rendered simulation"
               className="simulation-video"
-              style={{ transform: `scale(${zoom / 100})` }}
               onPlay={() => {
                 setPlaybackError(null);
               }}
@@ -232,3 +249,5 @@ export default function VideoStage({
     </section>
   );
 }
+
+export default memo(VideoStage);

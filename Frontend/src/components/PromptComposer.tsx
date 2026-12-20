@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Play, X } from "lucide-react";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
 import type { EngineMode } from "@/types/api";
@@ -10,7 +10,7 @@ interface PromptComposerProps {
   clearError: UseSimulationJobReturn["clearError"];
 }
 
-export default function PromptComposer({
+function PromptComposer({
   submit,
   status,
   error,
@@ -157,7 +157,7 @@ export default function PromptComposer({
           onClick={() => setEngineMode("3d")}
           disabled={isBusy}
           aria-pressed={engineMode === "3d"}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-md px-3 py-1.5 text-xs font-medium ${
             engineMode === "3d"
               ? "bg-surface text-text shadow-sm border border-border"
               : "text-muted hover:text-text border border-transparent"
@@ -170,7 +170,7 @@ export default function PromptComposer({
           onClick={() => setEngineMode("2d")}
           disabled={isBusy}
           aria-pressed={engineMode === "2d"}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-md px-3 py-1.5 text-xs font-medium ${
             engineMode === "2d"
               ? "bg-surface text-text shadow-sm border border-border"
               : "text-muted hover:text-text border border-transparent"
@@ -223,3 +223,5 @@ export default function PromptComposer({
     </form>
   );
 }
+
+export default memo(PromptComposer);

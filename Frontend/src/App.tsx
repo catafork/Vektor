@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,9 +11,8 @@ import {
 import Header from "@/components/Header";
 import NavigationRail, { type AppSection } from "@/components/NavigationRail";
 import PromptComposer from "@/components/PromptComposer";
-import SettingsDialog from "@/components/SettingsDialog";
-import VideoStage from "@/components/VideoStage";
 import StepsPanel from "@/components/StepsPanel";
+import VideoStage from "@/components/VideoStage";
 import StatusBanner from "@/components/StatusBanner";
 import { useSimulationJob } from "@/hooks/useSimulationJob";
 import {
@@ -22,6 +23,8 @@ import {
 import type { Job } from "@/types/api";
 
 type Theme = "light" | "dark";
+
+const SettingsDialog = lazy(() => import("@/components/SettingsDialog"));
 
 const THEME_STORAGE_KEY = "vektor-theme";
 const DOCK_LAYOUT_STORAGE_KEY = "vektor.dock.v1";
@@ -102,6 +105,19 @@ export default function App() {
     [displayJob],
   );
 
+  const handleDownload = useCallback(() => {
+    if (!fullVideoUrl || !displayJob) return;
+    const link = document.createElement("a");
+    link.href = fullVideoUrl;
+    link.download = `vektor-${displayJob.job_id}.mp4`;
+    document.body.appendChild(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
+  }, [displayJob, fullVideoUrl]);
+
   useEffect(() => {
     setIsUpdating(status === "submitting" || status === "polling");
   }, [status]);
@@ -175,6 +191,15 @@ export default function App() {
     }
   }, [dockLayout]);
 
+  const handleDockLayoutChange = useCallback((layout: DockLayout) => {
+    setDockLayout(layout);
+    setTheaterPanel(null);
+  }, []);
+
+  const handleOpenHistory = useCallback(() => setHistoryOpen(true), []);
+  const handleCloseHistory = useCallback(() => setHistoryOpen(false), []);
+  const handleCloseSettings = useCallback(() => setSettingsOpen(false), []);
+
   return (
     <div
       className="app-shell flex h-[100dvh] min-h-0 min-w-0 flex-col bg-bg text-text"
@@ -185,8 +210,8 @@ export default function App() {
         onThemeChange={setTheme}
         onHistorySelect={handleHistorySelect}
         historyOpen={historyOpen}
-        onOpenHistory={() => setHistoryOpen(true)}
-        onCloseHistory={() => setHistoryOpen(false)}
+        onOpenHistory={handleOpenHistory}
+        onCloseHistory={handleCloseHistory}
         checkHealth={checkHealth}
         history={history}
         removeHistory={removeHistory}
@@ -203,15 +228,7 @@ export default function App() {
               job={displayJob}
               fullVideoUrl={fullVideoUrl}
               isUpdating={isUpdating}
-              onDownload={() => {
-                if (!fullVideoUrl || !displayJob) return;
-                const link = document.createElement("a");
-                link.href = fullVideoUrl;
-                link.download = `vektor-${displayJob.job_id}.mp4`;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-              }}
+              onDownload={handleDownload}
             />
           </div>
 
@@ -234,10 +251,10 @@ export default function App() {
             id="dock-inspector"
             aria-label="Simulation inspector"
           >
-            <div className="details-shelf shrink-0 border-t border-border">
-              <div className="details-panel">
+            <div className="details-shelf">
+              <section className="details-panel" aria-label="Solution steps">
                 <StepsPanel job={displayJob} />
-              </div>
+              </section>
             </div>
           </section>
 
@@ -266,16 +283,21 @@ export default function App() {
       </div>
 
       {settingsOpen && (
-        <SettingsDialog
-          theme={theme}
-          onThemeChange={setTheme}
-          dockLayout={dockLayout}
-          onDockLayoutChange={(layout) => {
-            setDockLayout(layout);
-            setTheaterPanel(null);
-          }}
-          onClose={() => setSettingsOpen(false)}
-        />
+        <Suspense
+          fallback={
+            <div className="settings-backdrop" role="status" aria-live="polite">
+              <div className="settings-dialog">Loading settings…</div>
+            </div>
+          }
+        >
+          <SettingsDialog
+            theme={theme}
+            onThemeChange={setTheme}
+            dockLayout={dockLayout}
+            onDockLayoutChange={handleDockLayoutChange}
+            onClose={handleCloseSettings}
+          />
+        </Suspense>
       )}
     </div>
   );

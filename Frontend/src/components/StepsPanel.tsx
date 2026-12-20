@@ -18,7 +18,7 @@ export default function StepsPanel({ job }: StepsPanelProps) {
     <section className="space-y-5" aria-labelledby="explanation-heading">
       <div className="flex items-baseline justify-between gap-3 border-b border-border pb-2.5">
         <h2 id="explanation-heading" className="text-sm font-semibold text-text">
-          Detailed explanation
+          Solution steps
         </h2>
         {steps.length > 0 && (
           <span className="shrink-0 text-xs tabular-nums text-muted">
@@ -35,7 +35,7 @@ export default function StepsPanel({ job }: StepsPanelProps) {
           <p className="mt-1 text-xs leading-5 text-muted">
             {job
               ? "The video is available even when no explanation is returned."
-              : "Submit a problem or select a preset to view the full breakdown."}
+              : "Submit a problem to view the full breakdown."}
           </p>
         </div>
       ) : (

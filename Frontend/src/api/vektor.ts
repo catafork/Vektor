@@ -6,8 +6,6 @@ import type {
   HealthResponse,
   Job,
   JobError,
-  RenderRequest,
-  RenderResponse,
 } from "@/types/api";
 
 function baseUrl(): string {
@@ -72,23 +70,6 @@ export async function generateSimulation(
     throw new Error(extractError(response, body));
   }
   return (await parseJson<GenerateResponse>(response)) as GenerateResponse;
-}
-
-export async function renderScene(
-  body: RenderRequest,
-  signal?: AbortSignal,
-): Promise<RenderResponse> {
-  const response = await fetch(`${baseUrl()}/render`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!response.ok) {
-    const err = (await parseJson<JobError>(response)) || {};
-    throw new Error(extractError(response, err));
-  }
-  return (await parseJson<RenderResponse>(response)) as RenderResponse;
 }
 
 export async function fetchJob(jobId: string, signal?: AbortSignal): Promise<Job> {

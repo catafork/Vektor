@@ -23,17 +23,6 @@ export interface GenerateResponse {
   job_id: string;
 }
 
-export interface RenderRequest {
-  engine: Engine;
-  scene: string;
-  params: Record<string, JsonValue>;
-  storyboard: Record<string, unknown> | null;
-}
-
-export interface RenderResponse {
-  job_id: string;
-}
-
 export interface ExplanationSpec {
   overview: string;
   key_formulas: string[];
