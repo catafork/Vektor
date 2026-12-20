@@ -15,7 +15,7 @@ from app.config import settings
 from app.router_llm import resize_image_for_vision, route
 from app.schemas import JobResponse, RenderRequest, RouterOutput
 from app.workers import _new_job, _set_job, get_job, render_job
-from rag.vector_db import ensure_index_ready
+from rag.vector_db import ensure_index_ready, get_stats as rag_get_stats
 
 logger = logging.getLogger("catalyst.main")
 
@@ -108,11 +108,14 @@ def _track_task(coro) -> asyncio.Task:
 
 @app.get("/health")
 async def health():
+    rag_stats = rag_get_stats()
     return {
         **_dependency_checks(),
         "llm_mode": settings.LLM_MODE,
         "llm_model": settings.OLLAMA_MODEL,
         "embed_model": settings.OLLAMA_EMBED_MODEL,
+        "engine_modes": ["3d", "2d"],
+        "rag_ready": rag_stats["total_chunks"] > 0,
         "status": "ok",
     }
 
@@ -132,11 +135,19 @@ async def generate(
 
     try:
         if image:
+            allowed_types = {"image/png", "image/jpeg", "image/webp"}
+            if image.content_type and image.content_type.lower() not in allowed_types:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported image content type: {image.content_type}",
+                )
             TMP_DIR.mkdir(parents=True, exist_ok=True)
             safe_name = Path(image.filename or "upload.jpg").name
             tmp_file = TMP_DIR / f"{uuid.uuid4()}_{safe_name}"
             with open(tmp_file, "wb") as f:
                 shutil.copyfileobj(image.file, f)
+            if tmp_file.stat().st_size > 10 * 1024 * 1024:
+                raise HTTPException(status_code=400, detail="Uploaded image exceeds 10 MB limit")
             image_path = resize_image_for_vision(str(tmp_file))
 
         # Route inline using the dedicated 3D or 2D LLM object.
