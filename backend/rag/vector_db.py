@@ -7,12 +7,23 @@ import math
 import re
 import sqlite3
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
-import httpx
+try:
+    import httpx
+except ImportError:
+    httpx = None  # type: ignore[assignment]
 
-from app.config import settings
+try:
+    from app.config import settings
+    _OLLAMA_BASE = settings.ollama_base_url
+    _OLLAMA_EMBED = settings.OLLAMA_EMBED_MODEL
+except ImportError:
+    import os
+    _OLLAMA_BASE = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    _OLLAMA_EMBED = os.environ.get("OLLAMA_EMBED_MODEL", "nomic-embed-text")
 
 RAG_DIR = Path(__file__).resolve().parent
 DOCS_DIR = RAG_DIR / "docs"
@@ -73,14 +84,22 @@ def _local_embed(text: str) -> list[float]:
 
 def _ollama_embed(text: str) -> list[float] | None:
     """Request embedding from local Ollama /api/embed; return None if unreachable."""
+    url = f"{_OLLAMA_BASE}/api/embed"
+    payload = {"model": _OLLAMA_EMBED, "input": text}
     try:
-        resp = httpx.post(
-            f"{settings.ollama_base_url}/api/embed",
-            json={"model": settings.OLLAMA_EMBED_MODEL, "input": text},
-            timeout=1.0,
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        if httpx is not None:
+            resp = httpx.post(url, json=payload, timeout=1.0)
+            resp.raise_for_status()
+            data = resp.json()
+        else:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=1.0) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
         embeddings = data.get("embeddings") or []
         if embeddings and isinstance(embeddings[0], list):
             return [float(x) for x in embeddings[0]]

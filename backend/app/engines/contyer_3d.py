@@ -15,12 +15,16 @@ class Contyer3DAdapter(BaseEngineAdapter):
     def __init__(self) -> None:
         self.dll_path = settings.contyer_dll_resolved
 
+    _ALLOWED_KEYS = ("v0", "angle_deg", "height", "gravity")
+
     def validate_request(self, payload: dict) -> dict:
-        params = dict(payload.get("params", {}))
+        raw_params = payload.get("params", {}) or {}
         defaults = {"v0": 40.0, "angle_deg": 45.0, "height": 12.0, "gravity": 9.81}
-        for k, v in defaults.items():
-            params.setdefault(k, float(v))
-        return {k: float(v) for k, v in params.items()}
+        validated: dict[str, float] = {}
+        for k in self._ALLOWED_KEYS:
+            val = raw_params.get(k, defaults[k])
+            validated[k] = float(defaults[k] if val is None else val)
+        return validated
 
     def canonical_cache_payload(self, params: dict) -> str:
         ordered = {k: params[k] for k in sorted(params)}
@@ -34,10 +38,11 @@ class Contyer3DAdapter(BaseEngineAdapter):
         out_path = os.path.join(work_dir, "output.mp4")
 
         # Compute duration from projectile flight time, clamped to 5-10s.
-        v0 = float(params.get("v0", 40.0))
-        angle = float(params.get("angle_deg", 45.0))
-        h = float(params.get("height", 12.0))
-        g = float(params.get("gravity", 9.81))
+        clean_params = self.validate_request({"params": params})
+        v0 = clean_params["v0"]
+        angle = clean_params["angle_deg"]
+        h = clean_params["height"]
+        g = clean_params["gravity"]
         rad = math.radians(angle)
         vy = v0 * math.sin(rad)
         t_flight = (vy + math.sqrt(vy * vy + 2 * g * h)) / g
@@ -49,7 +54,7 @@ class Contyer3DAdapter(BaseEngineAdapter):
             "height": 720,
             "fps": 30,
             "durationSec": duration_sec,
-            "params": params,
+            "params": clean_params,
         }
         scene_path = os.path.join(work_dir, "scene.json")
         with open(scene_path, "w") as f:

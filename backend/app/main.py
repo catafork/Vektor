@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import shutil
 import time
 import uuid
@@ -13,8 +14,10 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.router_llm import resize_image_for_vision, route
 from app.schemas import JobResponse, RenderRequest, RouterOutput
-from app.workers import _new_job, get_job, render_job
+from app.workers import _new_job, _set_job, get_job, render_job
 from rag.vector_db import ensure_index_ready
+
+logger = logging.getLogger("catalyst.main")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUTS_DIR = BASE_DIR / "outputs"
@@ -88,10 +91,18 @@ OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/videos", StaticFiles(directory=str(OUTPUTS_DIR), check_dir=False), name="videos")
 
 
+def _on_task_done(task: asyncio.Task) -> None:
+    _TRACKED_TASKS.discard(task)
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            logger.error("Unhandled background task exception", exc_info=exc)
+
+
 def _track_task(coro) -> asyncio.Task:
     task = asyncio.create_task(coro)
     _TRACKED_TASKS.add(task)
-    task.add_done_callback(_TRACKED_TASKS.discard)
+    task.add_done_callback(_on_task_done)
     return task
 
 
@@ -147,6 +158,8 @@ async def generate(
                     pass
 
     render_params = dict(router_out.params)
+    if prompt and router_out.engine == "2d_math":
+        render_params.setdefault("topic", prompt)
     if router_out.storyboard:
         render_params["storyboard"] = router_out.storyboard
 
@@ -161,13 +174,19 @@ async def generate(
     )
 
     async def _pipeline():
-        await render_job(
-            job_id,
-            engine=router_out.engine,
-            scene=router_out.scene,
-            params=render_params,
-            steps=router_out.steps,
-        )
+        try:
+            await render_job(
+                job_id,
+                engine=router_out.engine,
+                scene=router_out.scene,
+                params=render_params,
+                steps=router_out.steps,
+            )
+        except Exception as exc:
+            logger.exception("Background pipeline failed for job %s", job_id)
+            job = get_job(job_id)
+            if job is not None and job.get("status") not in ("done", "failed"):
+                _set_job(job_id, status="failed", stage="failed", error=str(exc))
 
     _track_task(_pipeline())
     return {"job_id": job_id}

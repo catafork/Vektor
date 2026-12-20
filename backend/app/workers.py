@@ -73,22 +73,27 @@ def get_job(job_id: str) -> dict | None:
 
 async def render_job(job_id: str, engine: str, scene: str, params: dict,
                      steps: list[str], narration: str | None = None) -> None:
-    adapter = get_engine(engine)
     start = time.time()
-    canonical = adapter.canonical_cache_payload(params)
-    ckey = cache_key(engine, scene, params)
-    out_path = cached_output_path(ckey)
-    temp_path = cached_temp_path(ckey)
+    try:
+        adapter = get_engine(engine)
+        canonical = adapter.canonical_cache_payload(params)
+        ckey = cache_key(engine, scene, params)
+        out_path = cached_output_path(ckey)
+        temp_path = cached_temp_path(ckey)
 
-    # --- routing stage ---
-    _set_stage(job_id, "routing")
-    adapter.validate_request({"params": params})
+        # --- routing stage ---
+        _set_stage(job_id, "routing")
+        adapter.validate_request({"params": params})
 
-    # --- cache check ---
-    if validate_cached(ckey):
-        _set_job(job_id, status="done", stage="done", video_url=f"/videos/{ckey}.mp4",
-                 cached=True, render_time_sec=time.time() - start, elapsed_sec=time.time() - start)
-        return
+        # --- cache check ---
+        if validate_cached(ckey):
+            _set_job(job_id, status="done", stage="done", video_url=f"/videos/{ckey}.mp4",
+                     cached=True, render_time_sec=time.time() - start, elapsed_sec=time.time() - start)
+            return
+    except Exception as exc:
+        _set_job(job_id, status="failed", stage="failed", error=str(exc),
+                 render_time_sec=time.time() - start, elapsed_sec=time.time() - start)
+        raise
 
     # --- rendering_video stage (guarded by semaphore) ---
     async with RENDER_SEMAPHORE:
@@ -98,10 +103,22 @@ async def render_job(job_id: str, engine: str, scene: str, params: dict,
         try:
             rendered = await adapter.render(
                 job_id=job_id,
-                params=params,
+                params={**params, "topic": params.get("topic") or scene},
                 work_dir=work_dir,
                 narration=narration,
             )
+
+            meta_file = os.path.join(work_dir, "metadata.json")
+            if os.path.exists(meta_file):
+                try:
+                    with open(meta_file, "r", encoding="utf-8") as mf:
+                        meta = json.load(mf)
+                    if meta.get("explanation"):
+                        _set_job(job_id, explanation=meta["explanation"], steps=meta["explanation"].get("steps", steps))
+                    if meta.get("storyboard"):
+                        _set_job(job_id, storyboard=meta["storyboard"])
+                except Exception:
+                    pass
 
             # Atomic cache write: render to .tmp, verify, then os.replace.
             if os.path.getsize(rendered) == 0:

@@ -68,13 +68,7 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [theaterPanel, setTheaterPanel] = useState<"prompt" | "inspector" | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
-<<<<<<< HEAD
   const editorRef = useRef<HTMLDivElement | null>(null);
-  const controlsTabRef = useRef<HTMLButtonElement>(null);
-  const stepsTabRef = useRef<HTMLButtonElement>(null);
-=======
-  const editorRef = useRef<HTMLElement | null>(null);
->>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -221,7 +215,6 @@ export default function App() {
             />
           </div>
 
-<<<<<<< HEAD
           <section className="dock-prompt" id="dock-prompt" aria-label="New simulation">
             <div ref={editorRef} className="command-scroll-area">
               <PromptComposer
@@ -241,76 +234,9 @@ export default function App() {
             id="dock-inspector"
             aria-label="Simulation inspector"
           >
-            <div className="details-shelf">
-              <div
-                className="details-tabs"
-                role="tablist"
-                aria-label="Simulation details"
-                onKeyDown={handlePanelKeyDown}
-              >
-                <button
-                  ref={controlsTabRef}
-                  type="button"
-                  id="controls-tab"
-                  role="tab"
-                  aria-selected={activePanel === "controls"}
-                  aria-controls="controls-panel"
-                  tabIndex={activePanel === "controls" ? 0 : -1}
-                  onClick={() => setActivePanel("controls")}
-                >
-                  What-if controls
-                </button>
-                <button
-                  ref={stepsTabRef}
-                  type="button"
-                  id="steps-tab"
-                  role="tab"
-                  aria-selected={activePanel === "steps"}
-                  aria-controls="steps-panel"
-                  tabIndex={activePanel === "steps" ? 0 : -1}
-                  onClick={() => setActivePanel("steps")}
-                >
-                  Solution steps
-                </button>
-              </div>
-              <div
-                id="controls-panel"
-                role="tabpanel"
-                aria-labelledby="controls-tab"
-                tabIndex={0}
-                hidden={activePanel !== "controls"}
-                className="details-panel"
-              >
-                <WhatIfControls
-                  job={displayJob}
-                  status={status}
-                  render={handleRender}
-                  setPreservedSteps={setPreservedSteps}
-                />
-              </div>
-              <div
-                id="steps-panel"
-                role="tabpanel"
-                aria-labelledby="steps-tab"
-                tabIndex={0}
-                hidden={activePanel !== "steps"}
-                className="details-panel"
-              >
-                <StepsPanel
-                  job={
-                    displayJob
-                      ? {
-                          ...displayJob,
-                          steps: preservedSteps.length ? preservedSteps : displayJob.steps,
-                        }
-                      : null
-                  }
-                />
-=======
             <div className="details-shelf shrink-0 border-t border-border">
               <div className="details-panel">
                 <StepsPanel job={displayJob} />
->>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
               </div>
             </div>
           </section>

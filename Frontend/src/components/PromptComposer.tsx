@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Play, X } from "lucide-react";
 import type { UseSimulationJobReturn } from "@/hooks/useSimulationJob";
-<<<<<<< HEAD
-=======
-import { DEMO_PRESETS, type EngineMode } from "@/types/api";
->>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
+import type { EngineMode } from "@/types/api";
 
 interface PromptComposerProps {
   submit: UseSimulationJobReturn["submit"];
@@ -22,12 +19,7 @@ export default function PromptComposer({
   const [prompt, setPrompt] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-<<<<<<< HEAD
-=======
-  const [category, setCategory] = useState<Category>("all");
   const [engineMode, setEngineMode] = useState<EngineMode>("3d");
-  const [selectedPreset, setSelectedPreset] = useState<string | null>(null);
->>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isBusy = status === "submitting" || status === "polling";
   const hasContent = prompt.trim().length > 0 || !!image;
@@ -155,7 +147,39 @@ export default function PromptComposer({
         </div>
       )}
 
-<<<<<<< HEAD
+      <div
+        className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-bg p-1"
+        role="group"
+        aria-label="Rendering engine mode"
+      >
+        <button
+          type="button"
+          onClick={() => setEngineMode("3d")}
+          disabled={isBusy}
+          aria-pressed={engineMode === "3d"}
+          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            engineMode === "3d"
+              ? "bg-surface text-text shadow-sm border border-border"
+              : "text-muted hover:text-text border border-transparent"
+          }`}
+        >
+          3D Engine
+        </button>
+        <button
+          type="button"
+          onClick={() => setEngineMode("2d")}
+          disabled={isBusy}
+          aria-pressed={engineMode === "2d"}
+          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            engineMode === "2d"
+              ? "bg-surface text-text shadow-sm border border-border"
+              : "text-muted hover:text-text border border-transparent"
+          }`}
+        >
+          2D (Manim)
+        </button>
+      </div>
+
       <div className="editor-actions">
         <button
           type="button"
@@ -196,101 +220,6 @@ export default function PromptComposer({
           )}
         </button>
       </div>
-
-=======
-      <div
-        className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-bg p-1"
-        role="group"
-        aria-label="Rendering engine mode"
-      >
-        <button
-          type="button"
-          onClick={() => setEngineMode("3d")}
-          disabled={isBusy}
-          aria-pressed={engineMode === "3d"}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            engineMode === "3d"
-              ? "bg-surface text-text shadow-sm border border-border"
-              : "text-muted hover:text-text border border-transparent"
-          }`}
-        >
-          3D Engine
-        </button>
-        <button
-          type="button"
-          onClick={() => setEngineMode("2d")}
-          disabled={isBusy}
-          aria-pressed={engineMode === "2d"}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            engineMode === "2d"
-              ? "bg-surface text-text shadow-sm border border-border"
-              : "text-muted hover:text-text border border-transparent"
-          }`}
-        >
-          2D (Manim)
-        </button>
-      </div>
-
-      <button
-        type="submit"
-        disabled={isBusy || !hasContent}
-        className="btn-primary create-simulation-button"
-      >
-        {isBusy ? (
-          <>
-            <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-            {status === "submitting" ? "Sending problem…" : "Rendering video…"}
-          </>
-        ) : (
-          <>
-            <Play size={15} fill="currentColor" aria-hidden="true" />
-            Create simulation
-          </>
-        )}
-      </button>
-
-      <section className="preset-section" id="preset-library" aria-labelledby="preset-heading">
-        <div className="preset-section-heading">
-          <h2 id="preset-heading">Presets</h2>
-          <button
-            type="button"
-            onClick={() => {
-              setCategory("all");
-              setSelectedPreset(null);
-              onShowAllPresets();
-            }}
-            className="see-all-button"
-          >
-            See all
-          </button>
-        </div>
-        <div className="preset-grid">
-          {visiblePresets.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => {
-                const nextMode: EngineMode =
-                  preset.engine === "3d_contyer" ? "3d" : "2d";
-                setPrompt(preset.prompt);
-                setSelectedPreset(preset.scene);
-                setCategory(PRESET_CATEGORIES[preset.scene]);
-                setEngineMode(nextMode);
-                removeImage();
-                void submit({ prompt: preset.prompt, engine_mode: nextMode });
-              }}
-              disabled={isBusy}
-              className={`preset-card ${selectedPreset === preset.scene ? "is-selected" : ""}`}
-              title={preset.label}
-            >
-              <PresetIllustration scene={preset.scene} />
-              <span className="preset-card-title">{PRESET_LABELS[preset.scene] ?? preset.scene.replaceAll("_", " ")}</span>
-              <span className="preset-category">{CATEGORY_LABELS[PRESET_CATEGORIES[preset.scene]]}</span>
-            </button>
-          ))}
-        </div>
-      </section>
->>>>>>> a46c3ca9c0549dc96c4a8b713bb4452e0e36ebc2
     </form>
   );
 }

@@ -97,14 +97,51 @@ Rules:
 """
 
 
+OLLAMA_3D_FORMAT_SCHEMA: dict = {
+    "type": "object",
+    "required": ["engine", "scene", "params", "steps", "explanation"],
+    "properties": {
+        "engine": {"type": "string", "enum": ["3d_contyer"]},
+        "scene": {"type": "string", "enum": ["projectile_motion"]},
+        "params": {
+            "type": "object",
+            "required": ["v0", "angle_deg", "height", "gravity"],
+            "properties": {
+                "v0": {"type": "number"},
+                "angle_deg": {"type": "number"},
+                "height": {"type": "number"},
+                "gravity": {"type": "number"},
+            },
+        },
+        "steps": {"type": "array", "items": {"type": "string"}},
+        "explanation": {
+            "type": "object",
+            "required": ["overview", "key_formulas", "steps", "scene_notes", "takeaway"],
+            "properties": {
+                "overview": {"type": "string"},
+                "key_formulas": {"type": "array", "items": {"type": "string"}},
+                "steps": {"type": "array", "items": {"type": "string"}},
+                "scene_notes": {"type": "array", "items": {"type": "string"}},
+                "takeaway": {"type": "string"},
+            },
+        },
+        "storyboard": {"type": ["object", "null"]},
+    },
+}
+
+
 class BaseRouterLLM:
     engine_mode: Literal["3d", "2d"]
     expected_engine: str
     system_prompt: str
     temperature: float = 0.2
+    format_schema: str | dict = "json"
 
     def retrieve_docs(self, query: str, top_k: int = 5) -> list[dict]:
         return rag_search(query, top_k=top_k, engine=self.engine_mode)
+
+    def normalize_parsed(self, parsed: dict) -> dict:
+        return parsed
 
     def fallback(self, prompt: str) -> RouterOutput:
         raise NotImplementedError
@@ -139,7 +176,7 @@ class BaseRouterLLM:
             "messages": messages,
             "stream": False,
             "think": False,
-            "format": "json",
+            "format": self.format_schema,
             "keep_alive": settings.OLLAMA_KEEP_ALIVE,
             "options": {
                 "temperature": self.temperature,
@@ -167,6 +204,8 @@ class BaseRouterLLM:
             content = _strip_code_fences(content)
             try:
                 parsed = json.loads(content)
+                if isinstance(parsed, dict):
+                    parsed = self.normalize_parsed(parsed)
                 out = _validate_router_output(parsed)
                 if out.engine != self.expected_engine:
                     raise ValueError(f"Expected engine '{self.expected_engine}', got '{out.engine}'")
@@ -197,6 +236,21 @@ class LLM3D(BaseRouterLLM):
     engine_mode = "3d"
     expected_engine = "3d_contyer"
     system_prompt = SYSTEM_PROMPT_3D
+    format_schema = OLLAMA_3D_FORMAT_SCHEMA
+
+    _PHYSICS_KEYS = ("v0", "angle_deg", "height", "gravity")
+
+    def normalize_parsed(self, parsed: dict) -> dict:
+        data = dict(parsed)
+        params = data.get("params")
+        if not isinstance(params, dict):
+            params = {}
+        for k in self._PHYSICS_KEYS:
+            if k in data and k not in params:
+                params[k] = data.pop(k)
+        if params:
+            data["params"] = params
+        return data
 
     def fallback(self, prompt: str) -> RouterOutput:
         return offline_mock_3d(prompt)

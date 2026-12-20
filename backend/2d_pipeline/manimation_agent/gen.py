@@ -1,99 +1,114 @@
+"""Local Ollama (gemma4:e4b) client for 2d_pipeline (zero cloud SDKs)."""
+from __future__ import annotations
+
+import base64
 import json
+import os
 import re
-import sys
-from pathlib import Path
+import urllib.error
+import urllib.request
 from typing import Any, Optional
 
-from openai import OpenAI
+from manimation_agent.system_prompt import (
+    PLAN_PROMPT,
+    STORYBOARD_REPAIR_PROMPT,
+    SYSTEM_PROMPT,
+)
 
-# Ensure the repo root (where config.py lives) is importable.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from config import API_KEY, BASE_URL, MODEL
-
-from manimation_agent.system_prompt import PLAN_PROMPT, STORYBOARD_REPAIR_PROMPT, SYSTEM_PROMPT
-
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e4b")
+OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "16384"))
 LLM_TIMEOUT_SECONDS = 90.0
 MAX_EMPTY_PLAN_ATTEMPTS = 2
 
 
-def _generate(system_prompt: str, user: str):
-    client = OpenAI(
-        api_key=API_KEY,
-        base_url=BASE_URL,
-        timeout=LLM_TIMEOUT_SECONDS,
-        max_retries=2,
-    )
-    return client.chat.completions.create(
-        model=MODEL,
-        messages=[
+def _strip_thinking_and_fences(text: str) -> str:
+    cleaned = text.strip()
+    cleaned = re.sub(r"<\|channel>thought[\s\S]*?(?:<channel\|>|(?=\{))", "", cleaned)
+    cleaned = re.sub(r"^```(?:json)?\s*\n?", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\n?```\s*$", "", cleaned)
+    return cleaned.strip()
+
+
+def _image_to_b64(image_path: str) -> str:
+    with open(image_path, "rb") as f:
+        return base64.b64encode(f.read()).decode("ascii")
+
+
+def _generate(
+    system_prompt: str,
+    user: str,
+    *,
+    json_mode: bool = False,
+    image_path: str | None = None,
+) -> Optional[str]:
+    user_msg: dict[str, Any] = {"role": "user", "content": user}
+    if image_path and os.path.isfile(image_path):
+        user_msg["images"] = [_image_to_b64(image_path)]
+
+    payload: dict[str, Any] = {
+        "model": OLLAMA_MODEL,
+        "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user},
+            user_msg,
         ],
+        "stream": False,
+        "think": False,
+        "options": {
+            "num_ctx": OLLAMA_NUM_CTX,
+            "temperature": 0.2,
+        },
+    }
+    if json_mode:
+        payload["format"] = "json"
+
+    req = urllib.request.Request(
+        f"{OLLAMA_BASE_URL}/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
     )
+    try:
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_SECONDS) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+    content = data.get("message", {}).get("content", "")
+    if not isinstance(content, str) or not content.strip():
+        return None
+    return _strip_thinking_and_fences(content) if json_mode else content.strip()
 
 
-def generate_plan(topic: str) -> Optional[str]:
-    """Make the first LLM call and return a plain-text lesson plan."""
+def generate_plan(topic: str, image_path: str | None = None) -> Optional[str]:
+    """Make the first local Ollama call and return a plain-text lesson plan."""
     for _ in range(MAX_EMPTY_PLAN_ATTEMPTS):
-        response = _generate(PLAN_PROMPT, topic)
-        if not response.choices:
-            continue
-        content = response.choices[0].message.content
-        if isinstance(content, str) and content.strip():
-            return content.strip()
+        content = _generate(PLAN_PROMPT, topic, json_mode=False, image_path=image_path)
+        if content:
+            return content
     return None
 
 
-def generate(plan: str):
-    """
-    Generate a storyboard JSON response from a lesson plan.
-
-    Returns the raw OpenAI completion response. Call scrape_json_from_response()
-    on response.choices[0].message.content to extract the JSON.
-    """
-    return _generate(SYSTEM_PROMPT, plan)
-
-
-def generate_storyboard(plan: str) -> Optional[Any]:
-    """
-    Make the second LLM call, then scrape storyboard JSON from the response.
-
-    Returns the parsed storyboard dict/list, or None if no valid JSON is found.
-    """
-    return scrape_json_from_response(generate_storyboard_response(plan))
-
-
-def generate_storyboard_response(plan: str, repair: bool = False) -> Optional[str]:
-    """Return the raw storyboard response, optionally using the repair system prompt."""
-    response = (
-        _generate(STORYBOARD_REPAIR_PROMPT, plan)
-        if repair
-        else generate(plan)
-    )
-    if not response.choices:
-        return None
-    content = response.choices[0].message.content
-    return content if isinstance(content, str) and content.strip() else None
+def generate_storyboard_response(
+    plan: str,
+    repair: bool = False,
+    rag_context: str = "",
+    image_path: str | None = None,
+) -> Optional[str]:
+    """Return raw storyboard JSON string from local gemma4:e4b with RAG context."""
+    base_sys = STORYBOARD_REPAIR_PROMPT if repair else SYSTEM_PROMPT
+    sys_prompt = f"{base_sys}\n\n{rag_context}" if rag_context else base_sys
+    return _generate(sys_prompt, plan, json_mode=True, image_path=image_path)
 
 
 def scrape_json_from_response(response: str | None) -> Optional[Any]:
-    """
-    Extract and parse JSON from a response variable.
-
-    Handles responses that contain:
-      - Raw JSON text
-      - JSON wrapped in markdown code fences (e.g. ```json ... ```)
-      - JSON embedded within surrounding prose
-
-    Returns the parsed JSON object/list, or None if no valid JSON is found.
-    """
+    """Extract and parse JSON from a model response."""
     if not response or not isinstance(response, str):
         return None
+    cleaned = _strip_thinking_and_fences(response)
 
-    # 1. Try to extract JSON from markdown code fences first.
     fence_match = re.search(
-        r"```(?:json)?\s*\n?(.*?)\n?\s*```", response, re.DOTALL | re.IGNORECASE
+        r"```(?:json)?\s*\n?(.*?)\n?\s*```", cleaned, re.DOTALL | re.IGNORECASE
     )
     if fence_match:
         candidate = fence_match.group(1).strip()
@@ -102,27 +117,14 @@ def scrape_json_from_response(response: str | None) -> Optional[Any]:
         except json.JSONDecodeError:
             pass
 
-    # 2. Decode the first complete JSON object/array embedded in surrounding text.
     decoder = json.JSONDecoder()
-    for start, char in enumerate(response):
+    for start, char in enumerate(cleaned):
         if char not in "{[":
             continue
         try:
-            value, _ = decoder.raw_decode(response[start:])
+            value, _ = decoder.raw_decode(cleaned[start:])
         except json.JSONDecodeError:
             continue
         if isinstance(value, (dict, list)):
             return value
     return None
-
-
-def scrape_json_file_from_response(response: str, key: str = "json_file") -> Optional[Any]:
-    """
-    Convenience wrapper: scrape JSON from a response and return the value
-    stored under `key` (default "json_file"), useful when the response is an
-    object that references a JSON file path or embedded JSON content.
-    """
-    data = scrape_json_from_response(response)
-    if isinstance(data, dict) and key in data:
-        return data[key]
-    return data

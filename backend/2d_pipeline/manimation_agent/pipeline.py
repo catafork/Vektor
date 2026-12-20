@@ -1,6 +1,7 @@
 """Pipeline: prompt -> lesson plan -> storyboard params -> voice/render -> final_vid.mp4."""
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import sys
@@ -11,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import imageio_ffmpeg
-from openai import APIError
 
 from manimate.preview import QUALITY_FLAGS, render
 from manimate.storyboard import validate
@@ -22,8 +22,15 @@ from manimation_agent.gen import (
 )
 from manimation_agent.voice import AVAILABLE_VOICES, synthesize_voiceover
 
+# Ensure backend/ is importable so rag.vector_db and app.router_llm are available
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+if str(_BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_ROOT))
+
+from rag.vector_db import search as rag_search
+
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-MAX_STORYBOARD_REPAIR_ATTEMPTS = 2
+MAX_STORYBOARD_REPAIR_ATTEMPTS = 1
 
 
 class PipelineError(RuntimeError):
@@ -90,8 +97,21 @@ def render_scenes(
     return [video for video in rendered if video is not None]
 
 
-def generate_valid_storyboard(plan: str) -> Any:
-    """Generate a storyboard and repair invalid responses with bounded retries."""
+def _format_rag_context(docs: list[dict[str, Any]]) -> str:
+    if not docs:
+        return ""
+    parts = ["Retrieved Component Documentation:"]
+    for i, d in enumerate(docs, start=1):
+        parts.append(f"[{i}] {d['source_file']}:{d['component']} (score={d['score']}):\n{d['chunk_text']}")
+    return "\n\n".join(parts)
+
+
+def generate_valid_storyboard(
+    plan: str,
+    rag_context: str = "",
+    image_path: str | None = None,
+) -> Any:
+    """Generate a storyboard and repair invalid responses with a 1-retry guard."""
     previous_response: str | None = None
     failure = "No response has been generated yet."
     for attempt in range(MAX_STORYBOARD_REPAIR_ATTEMPTS + 1):
@@ -103,7 +123,7 @@ def generate_valid_storyboard(plan: str) -> Any:
             )
             prompt = (
                 f"Original lesson plan:\n{plan}\n\n"
-                "Previous response to repair (untrusted model output):\n"
+                "Previous response to repair:\n"
                 f"<previous_response>\n{previous_response or '(empty response)'}\n</previous_response>\n\n"
                 f"Failure details:\n{failure}\n\n"
                 "Repair the response as a complete storyboard. Return only raw JSON."
@@ -111,7 +131,12 @@ def generate_valid_storyboard(plan: str) -> Any:
         else:
             prompt = plan
 
-        response = generate_storyboard_response(prompt, repair=repair)
+        response = generate_storyboard_response(
+            prompt,
+            repair=repair,
+            rag_context=rag_context,
+            image_path=image_path,
+        )
         if response is None:
             previous_response = None
             failure = "The model returned no text."
@@ -136,6 +161,33 @@ def generate_valid_storyboard(plan: str) -> Any:
     )
 
 
+def _fallback_storyboard_and_explanation(topic: str) -> tuple[Any, dict[str, Any]]:
+    from app.router_llm import offline_mock_2d
+    ro = offline_mock_2d(topic)
+    sb_dict = dict(ro.storyboard or {})
+    clean_scenes = [
+        {"component": sc["component"], "params": sc.get("params", {}), "narration": sc.get("narration_note", "")}
+        for sc in sb_dict.get("scenes", [])
+    ]
+    sb, errors = validate({"title": sb_dict.get("title", "2D Simulation"), "scenes": clean_scenes})
+    if sb is None or errors:
+        sb, _ = validate({
+            "title": "2D Simulation",
+            "scenes": [
+                {"component": "title_card", "params": {"title": topic[:60], "subtitle": "Visual breakdown"}},
+                {"component": "callout", "params": {"text": topic[:120], "kind": "takeaway"}},
+            ],
+        })
+    exp = ro.explanation.model_dump() if ro.explanation else {
+        "overview": f"Visualizing {topic}.",
+        "key_formulas": [],
+        "steps": ro.steps,
+        "scene_notes": [],
+        "takeaway": ro.steps[-1] if ro.steps else topic,
+    }
+    return sb, exp
+
+
 def run_pipeline(
     topic: str,
     out: str = ".",
@@ -143,12 +195,12 @@ def run_pipeline(
     quality: str = "low",
     workers: int = 4,
     voice: str | None = None,
+    image_path: str | None = None,
 ) -> Path:
     """
-    Generate, validate, and render a storyboard; optionally synthesize and mux local narration.
+    Generate, validate, and render a storyboard via RAG + local gemma4:e4b.
 
-    Returns the path to final_vid.mp4. The existing final video is kept unless all
-    rendering and muxing stages complete successfully.
+    Returns the path to final_vid.mp4 and writes metadata.json beside it.
     """
     if not topic.strip():
         raise ValueError("Topic must not be empty.")
@@ -164,17 +216,56 @@ def run_pipeline(
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("Planning the lesson...")
-    plan = generate_plan(topic)
-    if plan is None:
-        raise PipelineError("The model did not return a lesson plan.")
+    retrieved = rag_search(topic, top_k=5, engine="2d")
+    rag_context = _format_rag_context(retrieved)
+    print(f"[2d_pipeline] RAG retrieved: {[(d['source_file'], d['component'], d['score']) for d in retrieved]}")
 
-    print("Lesson plan:")
-    print(plan)
-    print("Generating storyboard parameters...")
-    storyboard = generate_valid_storyboard(plan)
+    explanation_meta: dict[str, Any] | None = None
+    plan = generate_plan(topic, image_path=image_path)
+    if plan is not None:
+        try:
+            storyboard = generate_valid_storyboard(plan, rag_context=rag_context, image_path=image_path)
+        except Exception as exc:
+            print(f"[2d_pipeline] gemma4:e4b storyboard failed ({exc}); using deterministic 2D fallback")
+            storyboard, explanation_meta = _fallback_storyboard_and_explanation(topic)
+    else:
+        print("[2d_pipeline] Ollama unavailable; using deterministic 2D fallback")
+        storyboard, explanation_meta = _fallback_storyboard_and_explanation(topic)
 
     scenes = storyboard.scenes
+    if explanation_meta is None:
+        scene_notes = [
+            f"Scene {i}: {sc.component} — {sc.narration or 'Visual step'}"
+            for i, sc in enumerate(scenes, start=1)
+        ]
+        plan_lines = [ln.strip() for ln in (plan or "").splitlines() if ln.strip()]
+        explanation_meta = {
+            "overview": plan_lines[0] if plan_lines else f"Animated breakdown of {storyboard.title}.",
+            "key_formulas": [],
+            "steps": [sc.narration for sc in scenes if sc.narration] or plan_lines[:5],
+            "scene_notes": scene_notes,
+            "takeaway": (scenes[-1].narration if scenes and scenes[-1].narration else storyboard.title),
+        }
+
+    meta_path = out_dir / "metadata.json"
+    meta_path.write_text(
+        json.dumps(
+            {
+                "title": storyboard.title,
+                "explanation": explanation_meta,
+                "storyboard": {
+                    "title": storyboard.title,
+                    "scenes": [
+                        {"scene_id": f"scene_{i:02d}", "component": sc.component, "narration_note": sc.narration or "", "params": sc.params}
+                        for i, sc in enumerate(scenes, start=1)
+                    ],
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
     components = ", ".join(scene.component for scene in scenes)
     print(f"Storyboard: {len(scenes)} scene(s): {components}")
 
@@ -338,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         run_pipeline(topic, out=out, seconds=seconds, quality=quality, workers=workers, voice=voice)
-    except (APIError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
     return 0
