@@ -58,6 +58,7 @@ class JobResponse(BaseModel):
     scene: str
     params: dict[str, Any]
     steps: list[str]
+    narrations: list[str] = Field(default_factory=list)
     explanation: ExplanationSpec | None = None
     storyboard: dict[str, Any] | None = None
     stage: Literal["queued", "routing", "rendering_video", "done", "failed"]
