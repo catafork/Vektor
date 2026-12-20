@@ -794,6 +794,45 @@ def _classify_2d(prompt_lower: str) -> str | None:
     return None
 
 
+def compute_projectile_solution(
+    v0: float,
+    angle: float,
+    h: float,
+    g: float,
+) -> tuple[list[str], ExplanationSpec]:
+    """Compute exact deterministic projectile steps and explanation from numeric params."""
+    rad = math.radians(angle)
+    vx = v0 * math.cos(rad)
+    vy = v0 * math.sin(rad)
+    t_flight = (vy + math.sqrt(vy * vy + 2 * g * h)) / g
+    range_x = vx * t_flight
+    max_h = h + (vy * vy) / (2 * g)
+
+    steps = [
+        f"Resolve initial velocity: vx = {v0:.2f} cos({angle}°) = {vx:.2f} m/s, vy = {v0:.2f} sin({angle}°) = {vy:.2f} m/s",
+        f"Time of flight: t = (vy + sqrt(vy^2 + 2gh)) / g = {t_flight:.2f} s",
+        f"Horizontal range: x = vx * t = {range_x:.2f} m",
+        f"Max height: h_max = h + vy^2 / (2g) = {max_h:.2f} m",
+    ]
+
+    explanation = ExplanationSpec(
+        overview=(
+            f"A projectile launched at {v0:g} m/s and {angle:g}° from height {h:g} m under "
+            f"g = {g:g} m/s² follows a parabolic trajectory, reaching {max_h:.2f} m peak height "
+            f"and landing {range_x:.2f} m away after {t_flight:.2f} s."
+        ),
+        key_formulas=[
+            "vx = v₀ cos(θ),  vy = v₀ sin(θ)",
+            "t = (vy + √(vy² + 2gh)) / g",
+            "R = vx · t,  H_max = h + vy² / (2g)",
+        ],
+        steps=steps,
+        scene_notes=[],
+        takeaway=f"Flight time is {t_flight:.2f} s, horizontal range is {range_x:.2f} m, and max height is {max_h:.2f} m.",
+    )
+    return steps, explanation
+
+
 def offline_mock_3d(prompt: str) -> RouterOutput:
     """Deterministic 3D physics regex/keyword extractor (never routes to 2D)."""
     clean_prompt = re.sub(r"^Category:\s*[^.]+\.\s*", "", (prompt or "").strip(), flags=re.I)
@@ -835,39 +874,11 @@ def offline_mock_3d(prompt: str) -> RouterOutput:
     elif re.search(r"\bjupiter\b", p):
         params["gravity"] = 24.79
 
-    v0 = params["v0"]
-    angle = params["angle_deg"]
-    h = params["height"]
-    g = params["gravity"]
-
-    rad = math.radians(angle)
-    vx = v0 * math.cos(rad)
-    vy = v0 * math.sin(rad)
-    t_flight = (vy + math.sqrt(vy * vy + 2 * g * h)) / g
-    range_x = vx * t_flight
-    max_h = h + (vy * vy) / (2 * g)
-
-    steps = [
-        f"Resolve initial velocity: vx = {v0:.2f} cos({angle}°) = {vx:.2f} m/s, vy = {v0:.2f} sin({angle}°) = {vy:.2f} m/s",
-        f"Time of flight: t = (vy + sqrt(vy^2 + 2gh)) / g = {t_flight:.2f} s",
-        f"Horizontal range: x = vx * t = {range_x:.2f} m",
-        f"Max height: h_max = h + vy^2 / (2g) = {max_h:.2f} m",
-    ]
-
-    explanation = ExplanationSpec(
-        overview=(
-            f"A projectile launched at {v0:g} m/s and {angle:g}° from height {h:g} m under "
-            f"g = {g:g} m/s² follows a parabolic trajectory, reaching {max_h:.2f} m peak height "
-            f"and landing {range_x:.2f} m away after {t_flight:.2f} s."
-        ),
-        key_formulas=[
-            "vx = v₀ cos(θ),  vy = v₀ sin(θ)",
-            "t = (vy + √(vy² + 2gh)) / g",
-            "R = vx · t,  H_max = h + vy² / (2g)",
-        ],
-        steps=steps,
-        scene_notes=[],
-        takeaway=f"Flight time is {t_flight:.2f} s, horizontal range is {range_x:.2f} m, and max height is {max_h:.2f} m.",
+    steps, explanation = compute_projectile_solution(
+        params["v0"],
+        params["angle_deg"],
+        params["height"],
+        params["gravity"],
     )
 
     return RouterOutput(

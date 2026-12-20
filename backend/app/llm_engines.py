@@ -17,6 +17,7 @@ from app.router_llm import (
     _format_rag_context,
     _strip_code_fences,
     _validate_router_output,
+    compute_projectile_solution,
     image_to_raw_b64,
     offline_mock_2d,
     offline_mock_3d,
@@ -143,8 +144,23 @@ class BaseRouterLLM:
     def normalize_parsed(self, parsed: dict) -> dict:
         return parsed
 
+    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
+        p = out.params or {}
+        steps, exp = compute_projectile_solution(
+            float(p.get("v0", 40.0)),
+            float(p.get("angle_deg", 45.0)),
+            float(p.get("height", 0.0)),
+            float(p.get("gravity", 9.81)),
+        )
+        out.steps = steps
+        out.explanation = exp
+        return out
+
     def fallback(self, prompt: str) -> RouterOutput:
         raise NotImplementedError
+
+    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
+        return out
 
     async def route(self, prompt: str, image_path: str | None = None) -> RouterOutput:
         query = (prompt or "").strip() or f"{self.engine_mode} simulation"
@@ -209,7 +225,7 @@ class BaseRouterLLM:
                 out = _validate_router_output(parsed)
                 if out.engine != self.expected_engine:
                     raise ValueError(f"Expected engine '{self.expected_engine}', got '{out.engine}'")
-                return out
+                return self.postprocess_output(out)
             except Exception as exc:
                 last_error = f"Parse/validate error (attempt {attempt + 1}): {exc}"
                 logger.warning(f"[llm_{self.engine_mode}] {last_error}")
@@ -252,6 +268,18 @@ class LLM3D(BaseRouterLLM):
             data["params"] = params
         return data
 
+    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
+        p = out.params or {}
+        steps, exp = compute_projectile_solution(
+            float(p.get("v0", 40.0)),
+            float(p.get("angle_deg", 45.0)),
+            float(p.get("height", 0.0)),
+            float(p.get("gravity", 9.81)),
+        )
+        out.steps = steps
+        out.explanation = exp
+        return out
+
     def fallback(self, prompt: str) -> RouterOutput:
         return offline_mock_3d(prompt)
 
@@ -260,6 +288,18 @@ class LLM2D(BaseRouterLLM):
     engine_mode = "2d"
     expected_engine = "2d_math"
     system_prompt = SYSTEM_PROMPT_2D
+
+    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
+        p = out.params or {}
+        steps, exp = compute_projectile_solution(
+            float(p.get("v0", 40.0)),
+            float(p.get("angle_deg", 45.0)),
+            float(p.get("height", 0.0)),
+            float(p.get("gravity", 9.81)),
+        )
+        out.steps = steps
+        out.explanation = exp
+        return out
 
     def fallback(self, prompt: str) -> RouterOutput:
         return offline_mock_2d(prompt)
