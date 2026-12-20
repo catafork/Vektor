@@ -6,7 +6,14 @@ import subprocess
 from app.config import settings
 
 
+def ensure_cache_dir(directory: str = "outputs") -> str:
+    """Create the render cache directory idempotently and return its path."""
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
 def cache_key(engine: str, scene: str, params: dict) -> str:
+    """Compute a deterministic SHA-256 cache key independent of dict key order."""
     normalized = {
         "engine": engine,
         "scene": scene,
@@ -17,10 +24,12 @@ def cache_key(engine: str, scene: str, params: dict) -> str:
 
 
 def cached_output_path(cache_hash: str) -> str:
+    ensure_cache_dir()
     return f"outputs/{cache_hash}.mp4"
 
 
 def cached_temp_path(cache_hash: str) -> str:
+    ensure_cache_dir()
     return f"outputs/{cache_hash}.tmp.mp4"
 
 
