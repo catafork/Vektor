@@ -14,6 +14,7 @@ import httpx
 
 from app.config import settings
 from app.router_llm import (
+    _classify_2d,
     _format_rag_context,
     _strip_code_fences,
     _validate_router_output,
@@ -159,7 +160,7 @@ class BaseRouterLLM:
     def fallback(self, prompt: str) -> RouterOutput:
         raise NotImplementedError
 
-    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
+    def postprocess_output(self, out: RouterOutput, prompt: str = "") -> RouterOutput:
         return out
 
     async def route(self, prompt: str, image_path: str | None = None) -> RouterOutput:
@@ -225,7 +226,7 @@ class BaseRouterLLM:
                 out = _validate_router_output(parsed)
                 if out.engine != self.expected_engine:
                     raise ValueError(f"Expected engine '{self.expected_engine}', got '{out.engine}'")
-                return self.postprocess_output(out)
+                return self.postprocess_output(out, user_text)
             except Exception as exc:
                 last_error = f"Parse/validate error (attempt {attempt + 1}): {exc}"
                 logger.warning(f"[llm_{self.engine_mode}] {last_error}")
@@ -268,7 +269,7 @@ class LLM3D(BaseRouterLLM):
             data["params"] = params
         return data
 
-    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
+    def postprocess_output(self, out: RouterOutput, prompt: str = "") -> RouterOutput:
         p = out.params or {}
         steps, exp = compute_projectile_solution(
             float(p.get("v0", 40.0)),
@@ -289,16 +290,13 @@ class LLM2D(BaseRouterLLM):
     expected_engine = "2d_math"
     system_prompt = SYSTEM_PROMPT_2D
 
-    def postprocess_output(self, out: RouterOutput) -> RouterOutput:
-        p = out.params or {}
-        steps, exp = compute_projectile_solution(
-            float(p.get("v0", 40.0)),
-            float(p.get("angle_deg", 45.0)),
-            float(p.get("height", 0.0)),
-            float(p.get("gravity", 9.81)),
-        )
-        out.steps = steps
-        out.explanation = exp
+    def postprocess_output(self, out: RouterOutput, prompt: str = "") -> RouterOutput:
+        slug = _classify_2d((prompt or "").lower())
+        if slug in ("function_2d", "bst_insert", "nn_forward"):
+            det = offline_mock_2d(prompt)
+            out.steps = det.steps
+            if det.explanation is not None:
+                out.explanation = det.explanation
         return out
 
     def fallback(self, prompt: str) -> RouterOutput:
