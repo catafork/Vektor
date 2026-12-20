@@ -31,8 +31,37 @@ function extractError(response: Response, body: JobError): string {
   return `${response.status} ${response.statusText}`;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 30000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError" && !externalSignal?.aborted) {
+      throw new Error("Request timed out while waiting for the backend server.");
+    }
+    if (err instanceof TypeError) {
+      throw new Error("Could not reach the backend server. Check that it is running.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
+  }
+}
+
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  const response = await fetch(`${baseUrl()}/health`, { signal });
+  const response = await fetchWithTimeout(`${baseUrl()}/health`, { signal }, 10000);
   if (!response.ok) {
     const body = (await parseJson<JobError>(response)) || {};
     throw new Error(extractError(response, body));
