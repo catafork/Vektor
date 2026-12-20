@@ -254,6 +254,7 @@ async def get_job_endpoint(job_id: str):
         "scene": job["scene"],
         "params": job["params"],
         "steps": job["steps"],
+        "narrations": job.get("narrations") or [],
         "explanation": job.get("explanation"),
         "storyboard": job.get("storyboard"),
         "stage": job["stage"],
